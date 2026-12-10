@@ -1,65 +1,86 @@
-# APEXLANE
+<p align="center">
+  <img src="assets/branding/logo-horizontal.svg" alt="APEXLANE" width="320">
+</p>
 
-Browser-based 3D highway racing game. Cinematic menu, Onyx / Champagne Gold identity, no tagline.
+<p align="center">
+  Browser-based 3D highway racing game built with Three.js.
+</p>
 
-## Live Demo (GitHub Pages)
+<p align="center">
+  <a href="https://cgupta21.github.io/apexlane/"><strong>Play APEXLANE →</strong></a>
+</p>
 
-Once deployed to GitHub Pages from the `main` branch root, the game is available at:
-
-```text
-https://<your-username>.github.io/apexlane/
-```
+---
 
 ## Features
 
-- **6 Distinct Vehicles**: Apex GT, Vortex S, Chevelle 454, Phantom EV, Rally Hatch R, and Titan Pickup with unique mass, dimensions, grip, and suspension.
-- **Game Modes**: Free Run, Race vs Bots (Rookie / Pro / Legend), and Play with Friends (PeerJS WebRTC over HTTPS).
-- **Road & Environments**: Straight Run and Winding Road (`snake`) modes; Sunset, Day, and Night (with headlights) environments.
-- **Physics**: Kinematic arcade steering, mass-based impulse collisions, angular momentum, spring-damper suspension, and oriented guardrail containment.
+- **Six Distinct Vehicles**: Apex GT (Supercar · V8), Vortex S (Hypercar · V12), Chevelle 454 (Muscle · Big block V8), Phantom EV (Electric GT · Dual motor), Rally Hatch R (Rally hatch · AWD turbo), and Titan Pickup (Pickup · V8 truck) — each with unique mass, dimensions, grip, and suspension stiffness.
+- **Three Game Modes**:
+  - **Free Run**: Solo highway run with traffic, nitro canisters, and jump ramps.
+  - **Race vs Bots**: Competitive racing against AI rivals across Rookie, Pro, and Legend difficulties.
+  - **Play with Friends**: Peer-to-peer online multiplayer powered by PeerJS WebRTC over HTTPS.
+- **Road Types & Environments**:
+  - **Roads**: Straight Run (flat-out expressway) and Winding Road (serpentine S-curves).
+  - **Environments**: Sunset, Day, and Night (with dynamic headlights).
+
+## Physics & Handling
+
+- **Kinematic Arcade Steering**: Heading-based steering with speed-sensitive yaw-rate and lateral-acceleration limits, progressive input smoothing, and gentle road-relative heading recovery.
+- **Mass-Based Impulse Collisions**: Vehicle-to-vehicle impacts use actual vehicle dimensions, mass, relative velocity, restitution, and rotational inertia for momentum transfer, lateral knockback, and off-centre spin.
+- **Severe-Impact & Airborne Dynamics**: High-energy crashes trigger traction loss, pitch/roll, and geometry-gated vertical lift with gravity and landing recovery.
+- **Suspension & Weight Transfer**: Spring-damper suspension with longitudinal squat/dive, lateral body roll, and landing compression.
+- **Oriented Guardrail Containment**: Barrier collisions account for each vehicle's width, length, and current yaw angle on both straight and winding roads.
 
 ## Controls
 
-- **Steer**: `A` / `D` or `←` / `→`
-- **Accelerate / Brake**: `W` / `S` or `↑` / `↓`
-- **Nitro**: `Shift` or `Space`
-- **Drift**: `C` or `Ctrl`
-- **Camera**: `V`
-- **Pause**: `Esc` / `P`
+| Action | Desktop | Touchscreen |
+| :--- | :--- | :--- |
+| **Accelerate** | `W` / `↑` | On-screen gas pedal |
+| **Brake** | `S` / `↓` | On-screen brake pedal |
+| **Steer Left / Right** | `A` / `D` or `←` / `→` | On-screen steer buttons |
+| **Nitro** | `Space` / `N` | On-screen nitro button |
+| **Drift** | `Shift` | On-screen drift button |
+| **Cycle Camera** | `C` (Chase / Low / Hood) | — |
+| **Mute Audio** | `M` | HUD sound button |
+| **Pause** | `P` / `Esc` | — |
 
-## Run Locally
+On-screen touch controls appear automatically on touch-capable devices. (Responsive layout and touch bindings are implemented; real-device mobile playtesting has not been verified in this environment.)
 
-Extract the entire project and open `index.html` in a WebGL-capable Chrome or Edge browser. No build or install is needed for the supplied runtime. For development or if browser local-file restrictions interfere, start a local HTTP server in the project directory:
+## Local Development
+
+### Run Locally
 
 ```sh
 python -m http.server 8080
 ```
 
-Open http://localhost:8080. Online multiplayer requires network access and the original PeerJS signaling service; a local server alone does not provide internet multiplayer.
+Open `http://localhost:8080` in a WebGL-capable browser.
 
-## Structure
+### Build & Test
 
-- `index.html`: markup, original control IDs, script and stylesheet references.
-- `css/`: original font, base, menu, panels, HUD, touch and responsive styles in original cascade order; cinematic and branding overrides follow.
-- `src/game/`: editable original gameplay sections by responsibility. They intentionally share a single scope; do not import them individually or execute them directly.
-- `js/game.bundle.js`: generated runtime (checked in so the game runs immediately).
-- `js/ui/menu-navigation.js`: original cinematic navigation.
-- `js/error-handler.js`: original error reporting.
-- `libs/`: original embedded Three.js and PeerJS scripts, extracted unchanged.
-- `assets/branding/`: flat SVG and PNG variants, plus multi-resolution ICO favicon.
-- `scripts/build.mjs`: dependency-free runtime assembly in original execution order.
+After editing files in `src/game/`, regenerate `js/game.bundle.js` (requires Node.js; no package install needed):
 
-## Edit gameplay sources
+```sh
+npm run build
+```
 
-After editing files in `src/game/`, run `npm run build` (Node.js required, no package install necessary). Do not edit the generated bundle directly. Source files are classic JavaScript fragments assembled into one original closure to preserve shared variables, hoisting and initialization order.
+Run the physics regression suite:
+
+```sh
+node tests/physics-regression.mjs
+```
+
+## Project Structure
+
+- `index.html`: Root entry point, markup, and asset references.
+- `css/`: Stylesheets for layout, cinematic menu, HUD, touch controls, and branding.
+- `src/game/`: Modular gameplay, physics, vehicle, world, UI, and multiplayer source files.
+- `js/game.bundle.js`: Generated runtime bundle.
+- `libs/`: Bundled Three.js and PeerJS libraries.
+- `assets/branding/`: SVG, PNG, and ICO branding assets.
+- `scripts/build.mjs`: Dependency-free bundle builder.
+- `tests/physics-regression.mjs`: Automated physics regression suite.
 
 ## Branding
 
-Onyx `#10100E`, Carbon `#24241E`, Champagne Gold `#DFC07D`, Warm White `#F4F1E9`. The approved curved-road A symbol was recreated as flat scalable vector artwork, with an upright outlined wordmark. The game header uses the horizontal logo; the browser uses the favicon. Stacked, monogram and wordmark assets are also supplied for other uses.
-
-The original HUD colors, game code, procedural models, textures, synthesized audio and networking protocol are unchanged. No new game features or dependencies were added. Existing library license notices were preserved; no new license is asserted for the game itself.
-
-## Verification at packaging
-
-- All five original JavaScript payloads (including vendor libraries and cinematic navigation) match byte-for-byte. The generated runtime is reproducible. Original control IDs and stylesheet cascade preserved. All 19 source sections pass Node syntax checking; all local asset references resolve.
-- Chromium test harness: menu navigation and logo layout passed at desktop and mobile sizes, with no uncaught JavaScript errors.
-- The test environment blocks direct file and localhost browser navigation and lacks WebGL. Full 3D gameplay and live multiplayer are therefore not verified here. Test in your local browser before release.
+Onyx `#10100E`, Carbon `#24241E`, Champagne Gold `#DFC07D`, Warm White `#F4F1E9`.
