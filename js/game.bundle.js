@@ -2107,7 +2107,59 @@ document.addEventListener('keydown',function(e){
 document.addEventListener('keyup',function(e){
   if(KEYMAP[e.code]){ keys[KEYMAP[e.code]]=false; e.preventDefault(); }
 });
-window.addEventListener('blur',function(){ Object.keys(keys).forEach(function(k){ keys[k]=false; }); });
+function clearAllInputs(){
+  Object.keys(keys).forEach(function(k){ keys[k]=false; });
+  document.querySelectorAll('.tbtn.held').forEach(function(b){ b.classList.remove('held'); });
+}
+window.addEventListener('blur',clearAllInputs);
+window.addEventListener('touchcancel',clearAllInputs);
+function updateOrientation(){
+  var ov=$('rotateOverlay'); if(!ov) return;
+  if(!isTouch){ ov.classList.remove('on'); ov.setAttribute('aria-hidden','true'); return; }
+  var portrait=window.innerHeight>window.innerWidth;
+  ov.classList.toggle('on',portrait);
+  ov.setAttribute('aria-hidden',portrait?'false':'true');
+  if(portrait){
+    clearAllInputs();
+    if(state==='racing'&&mode!=='online') togglePause(true);
+  }
+}
+function isFullscreen(){
+  return !!(document.fullscreenElement||document.webkitFullscreenElement);
+}
+function requestMobileFullscreen(){
+  var el=document.documentElement;
+  var req=el.requestFullscreen||el.webkitRequestFullscreen;
+  if(req){
+    try{
+      var p=req.call(el);
+      if(p&&p.then) p.then(function(){
+        if(screen.orientation&&screen.orientation.lock) screen.orientation.lock('landscape').catch(function(){});
+      }).catch(function(){});
+    }catch(e){}
+  }
+}
+function toggleMobileFullscreen(){
+  if(isFullscreen()){
+    var ex=document.exitFullscreen||document.webkitExitFullscreen;
+    if(ex) try{ ex.call(document); }catch(e){}
+  }else{
+    requestMobileFullscreen();
+  }
+}
+if($('btnFullscreen')) $('btnFullscreen').addEventListener('click',toggleMobileFullscreen);
+if($('btnEnterFs')) $('btnEnterFs').addEventListener('click',requestMobileFullscreen);
+['fullscreenchange','webkitfullscreenchange','orientationchange'].forEach(function(ev){
+  window.addEventListener(ev,function(){
+    if(ev==='orientationchange') clearAllInputs();
+    setTimeout(function(){
+      updateOrientation();
+      window.dispatchEvent(new Event('resize'));
+    },120);
+  });
+});
+window.addEventListener('resize',updateOrientation);
+updateOrientation();
 document.addEventListener('visibilitychange',function(){
   if(document.hidden&&state==='racing') togglePause(true);
 });

@@ -44,7 +44,7 @@
 | **Mute Audio** | `M` | HUD sound button |
 | **Pause** | `P` / `Esc` | — |
 
-On-screen touch controls appear automatically on touch-capable devices. (Responsive layout and touch bindings are implemented; real-device mobile playtesting has not been verified in this environment.)
+On-screen touch controls appear automatically on touch-capable devices, with a landscape orientation prompt in portrait mode, a mobile fullscreen toggle, and a compact landscape HUD. (Responsive layout and touch bindings are implemented; real-device mobile playtesting has not been verified in this environment.)
 
 ## Local Development
 

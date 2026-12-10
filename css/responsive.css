@@ -1,3 +1,36 @@
+#btnFullscreen{display:none}
+#rotateOverlay{display:none;position:fixed;inset:0;z-index:80;background:#10100E;color:#F4F1E9;align-items:center;justify-content:center;text-align:center;padding:24px}
+#rotateOverlay.on{display:flex}
+.rotate-card{max-width:300px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.rotate-logo{width:170px;height:auto}
+.rotate-phone{width:54px;height:54px;color:#DFC07D;animation:rotatePhone 2.2s ease-in-out infinite}
+.rotate-card h2{margin:0;font-size:20px;letter-spacing:.04em;color:#DFC07D}
+.rotate-card p{margin:0;font-size:13px;color:rgba(244,241,233,.78)}
+@keyframes rotatePhone{0%,20%{transform:rotate(0deg)}55%,80%{transform:rotate(-90deg)}100%{transform:rotate(0deg)}}
+
+@media (hover:none) and (pointer:coarse), (max-height:520px) and (orientation:landscape){
+  html,body{overflow-x:hidden;overscroll-behavior:none}
+  #btnFullscreen{display:inline-flex;align-items:center;justify-content:center}
+  .hud-top{padding:max(6px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left))}
+  .hud-btns{gap:5px}
+  .hud-btns button{width:34px;height:34px;font-size:13px}
+  #posPlate,#scorePlate{padding:5px 9px}
+  #posNum,#scoreNum{font-size:20px}
+  #posPlate .sub,#scorePlate .sub{font-size:10px}
+  #progressWrap{top:calc(max(6px,env(safe-area-inset-top)) + 4px);width:34vw;max-width:260px;height:6px}
+  #speedo{left:50%;right:auto;transform:translateX(-50%);bottom:calc(8px + var(--bottom));padding:5px 12px 6px;background:rgba(16,16,14,.68);border-radius:10px}
+  #speedNum{font-size:30px;line-height:1}
+  #speedo .unit{font-size:9px}
+  #boostTag{font-size:11px;min-height:14px}
+  #nitroWrap{width:96px;height:5px}
+  #nitroLabel{display:none}
+  #touch{padding:0 max(10px,env(safe-area-inset-right)) calc(10px + var(--bottom)) max(10px,env(safe-area-inset-left));align-items:flex-end}
+  .tbtn{width:50px;height:50px;font-size:10px;background:rgba(12,13,15,.64);border-color:rgba(255,255,255,.38)}
+  .tbtn.big{width:58px;height:58px}
+  .tgroup{gap:7px}
+  .tgroup:last-child{flex-wrap:wrap;width:124px;justify-content:flex-end}
+}
+
 @media (max-width:760px){
   .roadpick{gap:8px;margin-bottom:9px}
   .roadpick-label{margin-bottom:6px}

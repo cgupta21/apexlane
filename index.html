@@ -84,6 +84,7 @@
     <div class="hud-btns">
       <button id="btnCam" aria-label="Change camera">◎</button>
       <button id="btnSound" aria-label="Toggle sound">♪</button>
+      <button id="btnFullscreen" aria-label="Toggle fullscreen">⛶</button>
       <button id="btnPause" aria-label="Pause">❚❚</button>
     </div>
     <div class="plate" id="scorePlate"><div class="score" id="scoreNum">0</div><div class="sub" id="scoreSub">Score · 0.0 km</div></div>
@@ -157,6 +158,19 @@
     <p id="finishInfo"></p>
     <table class="results" id="resultsTable"></table>
     <div class="row"><button class="btn primary" id="btnAgain">Race again</button><button class="btn" id="btnFinishMenu">Main menu</button></div>
+  </div>
+</div>
+
+<div id="rotateOverlay" aria-hidden="true">
+  <div class="rotate-card">
+    <img src="assets/branding/logo-horizontal.svg" alt="APEXLANE" class="rotate-logo">
+    <svg class="rotate-phone" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="20" y="10" width="24" height="44" rx="4"/>
+      <line x1="29" y1="48" x2="35" y2="48"/>
+    </svg>
+    <h2>Rotate your phone</h2>
+    <p>Switch to landscape mode to race APEXLANE.</p>
+    <button type="button" class="btn primary" id="btnEnterFs">Enter Fullscreen</button>
   </div>
 </div>
 
