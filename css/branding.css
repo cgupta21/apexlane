@@ -1,0 +1,7 @@
+/* APEXLANE branding only; no changes to gameplay or menu navigation. */
+#menu .cinema-brand h1{display:block;line-height:0;width:clamp(220px,30vw,450px);max-width:100%;font-style:normal;letter-spacing:normal}
+#menu .cinema-brand h1 img{display:block;width:100%;height:auto;max-width:100%;object-fit:contain}
+#menu .cinema-brand .gold-line{margin-top:14px}
+@media(max-width:760px){#menu .cinema-brand h1{width:min(66vw,340px)}#menu .cinema-brand .gold-line{margin-top:9px}}
+@media(max-height:530px) and (min-width:761px){#menu .cinema-brand h1{width:min(30vw,320px)}#menu .cinema-brand .gold-line{margin-top:7px}}
+@media(max-height:460px) and (max-width:760px){#menu .cinema-brand h1{width:min(47vw,240px)}#menu .cinema-brand .gold-line{margin-top:6px}}

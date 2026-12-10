@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+.cache/
+tmp/
+*.tmp
+*.zip
+*.tar.gz

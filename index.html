@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/svg+xml" href="assets/branding/favicon.svg">
+<link rel="alternate icon" href="assets/branding/favicon.ico">
+<link rel="apple-touch-icon" href="assets/branding/favicon.png">
+<title>APEXLANE</title>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/menu.css">
+<link rel="stylesheet" href="css/panels.css">
+<link rel="stylesheet" href="css/hud.css">
+<link rel="stylesheet" href="css/touch.css">
+<link rel="stylesheet" href="css/responsive.css">
+<link rel="stylesheet" href="css/cinematic.css">
+<link rel="stylesheet" href="css/branding.css">
+
+
+</head>
+<body>
+<div id="game" aria-label="APEXLANE 3D game"></div>
+
+<div id="menu" data-view="home">
+<div class="cinema-shade" aria-hidden="true"></div>
+<header class="brand"><div class="cinema-brand"><h1><img src="assets/branding/logo-horizontal.svg" alt="APEXLANE"></h1><div class="gold-line" aria-hidden="true"></div></div><div class="envpick" id="envpick" role="group" aria-label="Time of day">
+      <button data-env="sunset" class="on">Sunset</button>
+      <button data-env="day">Day</button>
+      <button data-env="night">Night</button>
+    </div></header>
+<main class="cinema-content">
+<nav class="cinema-nav" aria-label="Main menu">
+<button type="button" class="cinema-link hero-link" data-go="play">Play <span aria-hidden="true">→</span></button>
+<button type="button" class="cinema-link" data-go="multi">Multiplayer <span aria-hidden="true">→</span></button>
+<button type="button" class="cinema-link" data-go="garage">Garage <span aria-hidden="true">→</span></button>
+<button type="button" class="cinema-link" data-go="settings">Settings <span aria-hidden="true">→</span></button>
+</nav>
+<section class="cinema-detail" aria-label="Menu options" hidden>
+<button type="button" class="cinema-back" data-go="home">‹ &nbsp; MAIN MENU</button>
+<h2 id="cinemaHeading" tabindex="-1">Race setup</h2>
+<div class="cinema-race" hidden><div class="roadpick-label"><span>Select road</span><small>Pick your road first, then choose a mode below.</small></div>
+    <div class="roadpick" id="roadPick" role="group" aria-label="Select road type">
+      <button type="button" class="roadcard on" data-road="straight" aria-pressed="true">
+        <svg viewBox="0 0 64 36" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M4 8 H60" opacity=".45"/><path d="M4 28 H60" opacity=".45"/><path d="M4 18 H60" stroke-dasharray="9 7"/></svg>
+        <span><b>Straight Run</b><small>Flat-out expressway. No turns, pure speed.</small></span>
+      </button>
+      <button type="button" class="roadcard" data-road="snake" aria-pressed="false">
+        <svg viewBox="0 0 64 36" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M5 29 C18 29 18 7 32 7 C46 7 46 29 59 29"/></svg>
+        <span><b>Winding Road</b><small>Serpentine S-curves. Drift through the turns.</small></span>
+      </button>
+    </div><div class="options">
+      <div class="optgroup"><span>Bot skill</span><div class="seg" id="diffPick" role="group" aria-label="Bot skill">
+        <button data-diff="rookie">Rookie</button><button data-diff="pro">Pro</button><button data-diff="legend" class="on">Legend</button>
+      </div></div>
+      <div class="optgroup"><span>Nitro</span><div class="seg" id="nitroPick" role="group" aria-label="Nitro type">
+        <button data-nitro="street">Street</button><button data-nitro="pro" class="on">Pro</button><button data-nitro="overdrive">Overdrive</button>
+      </div></div>
+      <div class="optnote" id="optNote"><b>Straight run</b> is the classic expressway. Pick <b>Winding Road</b> for serpentine turns you drift through. <b>Legend bots</b> hunt your slipstream and defend their line.</div>
+    </div><div class="modes">
+      <button class="mode primary" id="btnSingle"><span class="tag">Single player</span><b>Free Run</b><small>Endless traffic and jump ramps. Near misses, drifts and long air time charge your boost.</small></button>
+      <button class="mode" id="btnBots"><span class="tag">Multiplayer · Bots</span><b>Race vs Bots</b><small>Trained rivals that draft, block, overtake and burn nitro to beat you.</small></button>
+      <button class="mode" id="btnOnline"><span class="tag">Multiplayer · Online</span><b>Play with Friends</b><small>Create a room, share the code, race a friend live. Trained bots fill the grid.</small></button>
+    </div></div>
+<div class="cinema-garage" hidden><div class="cinema-label">SELECT VEHICLE</div><div class="garage">
+      <button class="arrow" id="carPrev" aria-label="Previous car">‹</button>
+      <div class="carinfo">
+        <div class="name" id="carName">Apex GT</div>
+        <div class="kind" id="carKind">Supercar</div>
+        <div class="stats" id="carStats"></div>
+      </div>
+      <div class="swatches" id="swatches" role="group" aria-label="Paint colour"></div>
+      <button class="arrow" id="carNext" aria-label="Next car">›</button>
+    </div></div>
+<div class="cinema-settings" hidden><div class="cinema-label">DRIVING CONTROLS</div><div class="controls-note"><b>W A S D / Arrows</b> drive &nbsp;·&nbsp; <b>Space / N</b> hold for nitro &nbsp;·&nbsp; <b>Shift</b> drift the turns &nbsp;·&nbsp; Hit the yellow ramps fast to jump &nbsp;·&nbsp; Draft rivals and grab blue canisters to refill &nbsp;·&nbsp; <b>C</b> camera &nbsp;·&nbsp; <b>P</b> pause</div><p>These race settings also apply to Play and Multiplayer. Change time of day using the selector above.</p></div>
+</section></main>
+<button type="button" class="cinema-vehicle" data-go="garage" aria-label="Open garage"><span>SELECTED VEHICLE ↗</span><strong id="cinemaVehicleName">Apex GT</strong><small id="cinemaVehicleKind">Supercar</small></button>
+<div class="cinema-footer">APEXLANE</div>
+</div>
+<div id="hud">
+  <div class="hud-top">
+    <div class="plate" id="posPlate"><div class="pos" id="posNum">1<small>/8</small></div><div class="sub" id="posSub">Position</div></div>
+    <div class="hud-btns">
+      <button id="btnCam" aria-label="Change camera">◎</button>
+      <button id="btnSound" aria-label="Toggle sound">♪</button>
+      <button id="btnPause" aria-label="Pause">❚❚</button>
+    </div>
+    <div class="plate" id="scorePlate"><div class="score" id="scoreNum">0</div><div class="sub" id="scoreSub">Score · 0.0 km</div></div>
+  </div>
+  <div id="progressWrap"><div id="progressTrack"><div id="progressFill"></div></div></div>
+  <div id="jumpTag"></div>
+  <div id="turnTag"></div>
+  <div id="toast"></div>
+  <div id="countdown">3</div>
+  <div id="wrongway">Off road</div>
+  <div id="speedo">
+    <div id="boostTag"></div>
+    <div id="speedNum">0</div>
+    <div class="unit">KM/H</div>
+    <div id="nitroWrap"><div id="nitroFill"></div></div>
+    <div id="nitroLabel">NITRO · HOLD SPACE</div>
+  </div>
+</div>
+
+<div id="touch">
+  <div class="tgroup">
+    <button class="tbtn big" data-k="left" aria-label="Steer left">◀</button>
+    <button class="tbtn big" data-k="right" aria-label="Steer right">▶</button>
+  </div>
+  <div class="tgroup">
+    <button class="tbtn" data-k="drift">DRIFT</button>
+    <button class="tbtn big nitrobtn" data-k="nitro">NITRO</button>
+    <button class="tbtn" data-k="brake">BRAKE</button>
+    <button class="tbtn big" data-k="gas">GAS</button>
+  </div>
+</div>
+
+<div class="sheet" id="onlineSheet">
+  <div class="card">
+    <h2>Play with Friends</h2>
+    <p>One of you creates a room and shares the 6-letter code. The other joins with it. You race live, peer to peer, with bots filling the rest of the grid.</p>
+    <label for="playerName">Your name</label>
+    <input id="playerName" maxlength="14" value="Racer" autocomplete="off">
+    <div id="onlineHome">
+      <div class="row"><button class="btn primary" id="btnHost">Create room</button></div>
+      <label for="joinCode">Join with a code</label>
+      <input id="joinCode" class="code" maxlength="6" placeholder="ABC123" autocomplete="off">
+      <div class="row"><button class="btn" id="btnJoin">Join room</button><button class="btn" id="btnOnlineClose">Back</button></div>
+    </div>
+    <div id="onlineLobby" style="display:none">
+      <div class="roomcode" id="roomCode">------</div>
+      <p style="text-align:center;margin-top:0">Share this code with your friend</p>
+      <ul class="lobby" id="lobbyList"></ul>
+      <div class="row">
+        <button class="btn primary" id="btnStartOnline" disabled>Start race</button>
+        <button class="btn" id="btnLeaveOnline">Leave</button>
+      </div>
+    </div>
+    <p class="status" id="onlineStatus"></p>
+  </div>
+</div>
+
+<div class="sheet" id="pauseSheet">
+  <div class="card">
+    <h2>Paused</h2>
+    <p id="pauseInfo">Take a breath.</p>
+    <div class="row"><button class="btn primary" id="btnResume">Resume</button></div>
+    <div class="row"><button class="btn" id="btnEndRun" style="display:none">End run</button><button class="btn" id="btnRestart">Restart</button><button class="btn" id="btnQuit">Main menu</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="finishSheet">
+  <div class="card">
+    <div class="bigplace" id="finishPlace">1st</div>
+    <h2 id="finishTitle">You win</h2>
+    <p id="finishInfo"></p>
+    <table class="results" id="resultsTable"></table>
+    <div class="row"><button class="btn primary" id="btnAgain">Race again</button><button class="btn" id="btnFinishMenu">Main menu</button></div>
+  </div>
+</div>
+
+<div id="errbox" style="display:none;position:fixed;left:12px;right:12px;top:12px;z-index:50;background:#3a1414;color:#ffd9d4;border:1px solid #ff5a4e;border-radius:10px;padding:12px 14px;font-size:14px;font-weight:600"></div>
+
+<script src="libs/three.bundle.js"></script>
+<script async src="libs/peerjs.min.js"></script>
+<script src="js/error-handler.js"></script>
+<script src="js/game.bundle.js"></script>
+<script id="cinematic-menu-navigation" src="js/ui/menu-navigation.js"></script>
+</body>
+</html>

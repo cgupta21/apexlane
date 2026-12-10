@@ -1,0 +1,174 @@
+/* ---------------- Camera & world scroll ---------------- */
+var camPos=new THREE.Vector3(4.6,1.7,5.6);
+function updateTurnTag(){
+  var tag=$('turnTag');
+  if(roadType!=='snake'||(state!=='racing'&&state!=='countdown')){
+    if(tag.style.display!=='none') tag.style.display='none';
+    return;
+  }
+  var ahead=trackCurv(P.dist+clamp(P.speed*1.35,74,125));
+  var now=trackCurv(P.dist);
+  var label='';
+  if(Math.abs(now)>0.0032) label=(now>0?'RIGHT TURN \u25B6':'\u25C0 LEFT TURN')+(P.speed>34?' \u00B7 DRIFT!':'');
+  else if(Math.abs(ahead)>0.0022) label=ahead>0?'RIGHT TURN AHEAD \u25B6':'\u25C0 LEFT TURN AHEAD';
+  if(label){
+    if(tag.textContent!==label) tag.textContent=label;
+    tag.style.display='block';
+  }else if(tag.style.display!=='none') tag.style.display='none';
+}
+function updateWorld(dt,tNow){
+  /* road + guardrail ribbons follow the centreline (straight or snake) */
+  updateTrackGeometry();
+  updateChevrons();
+  updateTurnTag();
+  /* horizon stays fixed in the world while the road winds under it */
+  var heading=trackPhi(P.dist);
+  mountGroup.rotation.y=heading;
+  var sunY=sunDisc.position.y;
+  sunDisc.position.set(-115*Math.cos(heading)-620*Math.sin(heading),sunY,115*Math.sin(heading)-620*Math.cos(heading));
+  sunDisc.lookAt(0,0,0);
+  /* scenery modulo recycling, planted beside the centreline */
+  scenery.forEach(function(o){
+    var cycle=o.userData.cycle;
+    var rel=((o.userData.base-P.dist)%cycle+cycle)%cycle;
+    if(o.userData.follow){
+      var spt=trackPoint(P.dist+rel-24,o.userData.lat);
+      o.position.set(spt.x,0,spt.z);
+      o.rotation.y=o.userData.baseRot-spt.phi;
+    }else{
+      o.position.z=24-rel;
+    }
+    o.visible=rel<470;
+  });
+  /* guardrail posts along both shoulders */
+  var m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),one=new THREE.Vector3(1,1,1),pv=new THREE.Vector3();
+  for(var k=0;k<120;k++){
+    var side=k%2?1:-1, idx=Math.floor(k/2);
+    var rel2=((idx*9.5-P.dist)%570+570)%570;
+    var ppt2=trackPoint(P.dist+rel2-24,side*(ROAD_HALF+1.15));
+    e.set(0,-ppt2.phi,0); q.setFromEuler(e);
+    pv.set(ppt2.x,0.39,ppt2.z);
+    m.compose(pv,q,one);
+    posts.setMatrixAt(k,m);
+  }
+  posts.instanceMatrix.needsUpdate=true;
+  sun.target.position.set(P.x,0,-30);
+  updateRamps(dt);
+  /* player car placement + body language */
+  playerCar.position.set(P.x,P.y+(P.suspY||0),0);
+  playerCar.rotation.y=-(P.heading+P.slip);
+  playerCar.rotation.z=lerp(playerCar.rotation.z,P.steer*clamp(P.speed/60,0,1)*0.045+(P.roll||0),1-Math.pow(0.001,dt));
+  playerCar.rotation.x=lerp(playerCar.rotation.x,(P.pitch||0),1-Math.pow(0.00001,dt));
+  spinWheels(playerCar,P.speed,P.steerAngle);
+  headLight.position.set(P.x,1.0+P.y,-1.8);
+  headLight.target.position.set(P.x+P.steer*3,P.y*0.5,-42);
+  /* nitro flames */
+  setFlames(playerCar,P.boosting&&state==='racing',P.stage2);
+  if(P.boosting&&state==='racing') spawnFlames();
+  if(P.drifting&&state==='racing'&&!P.airborne) spawnSmoke();
+
+  if(state==='menu'){
+    menuAngle+=dt*0.32;
+    var portrait=camera.aspect<1;
+    var r=portrait?12.6:8.2;
+    camPos.set(Math.sin(menuAngle)*r,(portrait?2.7:1.8)+Math.sin(tNow*0.0004)*0.25,Math.cos(menuAngle)*r);
+    camera.position.lerp(camPos,1-Math.pow(0.000001,dt));
+    camera.lookAt(0,portrait?-0.9:0.55,0);
+    if(camera.fov!==55){ camera.fov=55; camera.updateProjectionMatrix(); }
+    playerCar.rotation.y=0;
+  }else{
+    var targetFov=P.boosting?(P.stage2?79:74):(62+clamp(P.speed/CARS[selCar].top,0,1)*7);
+    if(Math.abs(camera.fov-targetFov)>0.05){ camera.fov=lerp(camera.fov,targetFov,1-Math.pow(0.002,dt)); camera.updateProjectionMatrix(); }
+    var shakeX=0,shakeY=0;
+    if(P.shake>0.01){ shakeX=(Math.random()-0.5)*P.shake*0.5; shakeY=(Math.random()-0.5)*P.shake*0.35; P.shake*=Math.pow(0.001,dt); }
+    var bendLook=clamp(trackCurv(P.dist+46)*880,-4.6,4.6); /* look into the turn */
+    if(camMode===0){ /* chase */
+      camPos.set(P.x*0.72-bendLook*0.32+shakeX,3.05+P.y*0.55+shakeY,8.6);
+      camera.position.lerp(camPos,1-Math.pow(0.0000001,dt));
+      camera.lookAt(P.x*0.9+bendLook,1.05+P.y*0.72,-14);
+    }else if(camMode===1){ /* low cinematic */
+      camPos.set(P.x*0.85-bendLook*0.22+shakeX,1.25+P.y*0.6+shakeY,6.4);
+      camera.position.lerp(camPos,1-Math.pow(0.0000001,dt));
+      camera.lookAt(P.x+bendLook*0.8,0.8+P.y*0.75,-16);
+    }else{ /* hood */
+      camera.position.set(P.x,1.32+P.y,-0.4);
+      camera.lookAt(P.x+P.steer*4+bendLook,1.0+P.y,-30);
+    }
+  }
+}
+
+/* nitro flame particles (pooled sprites) */
+var flames=[];
+(function(){
+  var c=document.createElement('canvas'); c.width=c.height=64;
+  var g=c.getContext('2d');
+  var gr=g.createRadialGradient(32,32,2,32,32,30);
+  gr.addColorStop(0,'rgba(255,240,200,1)'); gr.addColorStop(0.4,'rgba(255,140,30,0.85)'); gr.addColorStop(1,'rgba(255,80,0,0)');
+  g.fillStyle=gr; g.fillRect(0,0,64,64);
+  var tex=new THREE.CanvasTexture(c);
+  for(var k=0;k<26;k++){
+    var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+    sp.visible=false; sp.userData.life=0; scene.add(sp); flames.push(sp);
+  }
+})();
+function spawnFlames(){
+  var spec=CARS[selCar];
+  flames.forEach(function(sp){
+    if(sp.userData.life<=0&&Math.random()<0.6){
+      sp.userData.life=rand(0.14,0.3);
+      sp.position.set(P.x+(Math.random()<0.5?-1:1)*(spec.w/2-0.32)+rand(-0.05,0.05),0.3+P.y,spec.l/2+0.25);
+      var fs=P.stage2?0.85:0.55;
+      sp.scale.set(fs,fs,1); sp.visible=true;
+    }
+  });
+}
+/* tyre smoke while drifting (pooled sprites) */
+var smoke=[];
+(function(){
+  var c=document.createElement('canvas'); c.width=c.height=64;
+  var g=c.getContext('2d');
+  var gr=g.createRadialGradient(32,32,3,32,32,30);
+  gr.addColorStop(0,'rgba(235,235,235,0.75)'); gr.addColorStop(0.55,'rgba(200,200,200,0.35)'); gr.addColorStop(1,'rgba(190,190,190,0)');
+  g.fillStyle=gr; g.fillRect(0,0,64,64);
+  var tex=new THREE.CanvasTexture(c);
+  for(var k=0;k<30;k++){
+    var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,opacity:0}));
+    sp.visible=false; sp.userData.life=0; scene.add(sp); smoke.push(sp);
+  }
+})();
+function spawnSmoke(){
+  var spec=CARS[selCar];
+  smoke.forEach(function(sp){
+    if(sp.userData.life<=0&&Math.random()<0.55){
+      sp.userData.life=rand(0.45,0.85);
+      sp.userData.maxLife=sp.userData.life;
+      sp.position.set(P.x+(Math.random()<0.5?-1:1)*(spec.w/2-0.18)+rand(-0.08,0.08),0.32+P.y,spec.l/2-0.75);
+      var ss=rand(0.55,0.9); sp.scale.set(ss,ss,1); sp.visible=true;
+    }
+  });
+}
+function updateSmoke(dt){
+  smoke.forEach(function(sp){
+    if(sp.userData.life>0){
+      sp.userData.life-=dt;
+      sp.position.z+=(P.speed*0.42+4.5)*dt;
+      sp.position.y+=dt*0.85;
+      sp.position.x-=P.steer*dt*1.6;
+      var sc=sp.scale.x+dt*2.6; sp.scale.set(sc,sc,1);
+      sp.material.opacity=0.5*clamp(sp.userData.life/(sp.userData.maxLife||1),0,1);
+      if(sp.userData.life<=0){ sp.visible=false; sp.material.opacity=0; }
+    }
+  });
+}
+function updateFlames(dt){
+  flames.forEach(function(sp){
+    if(sp.userData.life>0){
+      sp.userData.life-=dt;
+      sp.position.z+=(P.speed*0.55+7)*dt;
+      var s=sp.scale.x+dt*2.4; sp.scale.set(s,s,1);
+      sp.material.opacity=clamp(sp.userData.life*3.4,0,1);
+      if(sp.userData.life<=0) sp.visible=false;
+    }
+  });
+}
+

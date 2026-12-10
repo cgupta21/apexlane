@@ -1,0 +1,39 @@
+@media (max-width:760px){
+  .roadpick{gap:8px;margin-bottom:9px}
+  .roadpick-label{margin-bottom:6px}
+  .roadpick-label small{display:none}
+  .roadcard{gap:9px;padding:9px 11px;min-height:58px}
+  .roadcard svg{flex-basis:40px;width:40px;height:24px}
+  .roadcard b{font-size:15px}
+  .roadcard small{font-size:11px}
+  .modes{grid-template-columns:1fr;gap:8px}
+  .mode{min-height:0;padding:9px 14px}
+  .mode small{display:none}
+  .mode .tag{margin-bottom:3px}
+  .brand p{display:none}
+  .envpick button{padding:7px 9px;font-size:12px}
+  .stats{display:none}
+  .garage{gap:10px;flex-wrap:wrap}
+  .carinfo{flex:1 1 120px}
+  .swatches{order:4;flex:1 1 100%;justify-content:center;max-width:none}
+  #speedNum{font-size:40px}
+  #speedo{padding:6px 10px 8px}
+  #boostTag{font-size:12px;min-height:16px}
+  #speedo{bottom:calc(212px + var(--bottom));right:12px}
+  #nitroWrap{width:120px}
+  #progressWrap{top:calc(max(12px,env(safe-area-inset-top)) + 104px);width:72vw}
+  #jumpTag{top:calc(max(12px,env(safe-area-inset-top)) + 132px);font-size:13px}
+  #turnTag{top:calc(max(12px,env(safe-area-inset-top)) + 164px);font-size:13px}
+  #posPlate .sub,#scorePlate .sub{font-size:10.5px}
+  #touch{padding:0 10px calc(20px + var(--bottom));align-items:flex-end}
+  .tbtn{width:58px;height:58px;font-size:11px}
+  .tbtn.big{width:66px;height:66px}
+  .tgroup{gap:8px}
+  .tgroup:last-child{flex-wrap:wrap;width:132px;justify-content:flex-end}
+  .controls-note{display:none}
+  .options{gap:8px 12px;margin-top:9px;padding-top:9px}
+  .optnote{display:none}
+  .seg button{padding:5px 8px;font-size:12px;min-height:32px}
+  .optgroup>span{font-size:10px}
+}
+
