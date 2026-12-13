@@ -7,10 +7,10 @@ var P={dist:0,x:0,y:0,vy:0,airborne:false,airTime:0,airStart:0,pitch:0,roll:0,ro
 var eventCd=0;
 var raceTime=0,countdownT=0,camMode=0,menuAngle=0.6,toastTimer=0;
 var keys={gas:false,brake:false,left:false,right:false,nitro:false,drift:false};
-var isTouch=('ontouchstart' in window)||navigator.maxTouchPoints>0;
+var isTouch=!!(window.ApexMobile&&window.ApexMobile.isMobile);
 
 function toast(msg,secs){
-  var t=$('toast'); t.textContent=msg; t.style.opacity='1'; toastTimer=secs||1.6;
+  var t=$('toast'); t.textContent=msg; t.style.opacity='1'; t.classList.add('active'); toastTimer=secs||1.6;
 }
 function fmtTime(s){
   var m=Math.floor(s/60), sec=s-m*60;
@@ -20,6 +20,7 @@ function ordinal(n){ return n+(n===1?'st':n===2?'nd':n===3?'rd':'th'); }
 
 function resetRace(newMode,shared){
   if(newMode==='online'&&!shared) return;
+  if(typeof clearAllInputs==='function') clearAllInputs();
   mode=newMode;
   clearActors();
   P.dist=0; P.x=0; P.y=0; P.vy=0; P.airborne=false; P.airTime=0; P.pitch=0; P.roll=0; P.rollVel=0; P.suspY=0; P.suspVy=0; P.onRamp=null; P.speed=0; P.steer=0; P.steerAngle=0; P.heading=0; P.slip=0; P.angVel=0; P.kbX=0; P.impactTimer=0; P.nitro=NITRO_MODES[nitroMode].start;
@@ -79,6 +80,7 @@ function buildProgressDots(){
   }
 }
 function quitToMenu(){
+  if(typeof clearAllInputs==='function') clearAllInputs();
   state='menu'; clearActors();
   $('hud').classList.remove('on'); $('touch').classList.remove('on');
   $('pauseSheet').classList.remove('open'); $('finishSheet').classList.remove('open');
@@ -104,6 +106,7 @@ function playerPosition(){
   return 1;
 }
 function finishRace(){
+  if(typeof clearAllInputs==='function') clearAllInputs();
   state='finished';
   var rows=standings(), pos=playerPosition();
   $('finishPlace').textContent=mode==='single'?Math.floor(P.score).toLocaleString():ordinal(pos);

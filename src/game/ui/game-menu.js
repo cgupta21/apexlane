@@ -86,11 +86,3 @@ $('btnAgain').addEventListener('click',function(){
 });
 $('btnFinishMenu').addEventListener('click',function(){ if(mode==='online') destroyPeer(); quitToMenu(); });
 document.addEventListener('pointerdown',function(){ initAudio(); },{once:true});
-
-window.addEventListener('resize',function(){
-  camera.aspect=window.innerWidth/window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth,window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));
-});
-

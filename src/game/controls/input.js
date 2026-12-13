@@ -1,81 +1,81 @@
 /* ---------------- Input ---------------- */
 var KEYMAP={KeyW:'gas',ArrowUp:'gas',KeyS:'brake',ArrowDown:'brake',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'nitro',KeyN:'nitro',ShiftLeft:'drift',ShiftRight:'drift'};
+var activeKeys=new Set(),touchPointers=new Map();
+function drivingInputAllowed(){
+  return !document.hidden&&!(window.ApexMobile&&window.ApexMobile.isPortrait())&&
+    (state==='racing'||state==='countdown')&&!$('pauseSheet').classList.contains('open');
+}
+function updateAction(action){
+  var held=false;
+  activeKeys.forEach(function(code){ if(KEYMAP[code]===action) held=true; });
+  touchPointers.forEach(function(btn){ if(btn.dataset.k===action) held=true; });
+  keys[action]=held;
+}
 document.addEventListener('keydown',function(e){
   if(e.target&&e.target.tagName==='INPUT') return;
+  if(window.ApexMobile&&window.ApexMobile.isPortrait()) return;
   initAudio();
-  if(KEYMAP[e.code]&&!(mode==='online'&&$('pauseSheet').classList.contains('open'))){ keys[KEYMAP[e.code]]=true; e.preventDefault(); }
+  if(KEYMAP[e.code]&&drivingInputAllowed()){
+    e.preventDefault();
+    activeKeys.add(e.code);
+    updateAction(KEYMAP[e.code]);
+  }
+  if(e.repeat) return;
   if(e.code==='KeyC') cycleCam();
   if(e.code==='KeyP'||e.code==='Escape') togglePause();
   if(e.code==='KeyM') toggleMute();
 });
 document.addEventListener('keyup',function(e){
-  if(KEYMAP[e.code]){ keys[KEYMAP[e.code]]=false; e.preventDefault(); }
+  if(!activeKeys.delete(e.code)) return;
+  updateAction(KEYMAP[e.code]);
+  e.preventDefault();
 });
+function releaseTouch(pointer){
+  var btn=touchPointers.get(pointer);
+  if(!btn) return;
+  touchPointers.delete(pointer);
+  btn.classList.toggle('held',Array.from(touchPointers.values()).includes(btn));
+  updateAction(btn.dataset.k);
+}
 function clearAllInputs(){
+  activeKeys.clear();
+  var pointers=Array.from(touchPointers);
+  touchPointers.clear();
+  pointers.forEach(function(entry){
+    var btn=entry[1];
+    btn.classList.remove('held');
+    if(btn.hasPointerCapture&&btn.hasPointerCapture(entry[0])) btn.releasePointerCapture(entry[0]);
+  });
   Object.keys(keys).forEach(function(k){ keys[k]=false; });
-  document.querySelectorAll('.tbtn.held').forEach(function(b){ b.classList.remove('held'); });
 }
 window.addEventListener('blur',clearAllInputs);
-window.addEventListener('touchcancel',clearAllInputs);
-function updateOrientation(){
-  var ov=$('rotateOverlay'); if(!ov) return;
-  if(!isTouch){ ov.classList.remove('on'); ov.setAttribute('aria-hidden','true'); return; }
-  var portrait=window.innerHeight>window.innerWidth;
-  ov.classList.toggle('on',portrait);
-  ov.setAttribute('aria-hidden',portrait?'false':'true');
-  if(portrait){
-    clearAllInputs();
-    if(state==='racing'&&mode!=='online') togglePause(true);
-  }
-}
-function isFullscreen(){
-  return !!(document.fullscreenElement||document.webkitFullscreenElement);
-}
-function requestMobileFullscreen(){
-  var el=document.documentElement;
-  var req=el.requestFullscreen||el.webkitRequestFullscreen;
-  if(req){
-    try{
-      var p=req.call(el);
-      if(p&&p.then) p.then(function(){
-        if(screen.orientation&&screen.orientation.lock) screen.orientation.lock('landscape').catch(function(){});
-      }).catch(function(){});
-    }catch(e){}
-  }
-}
-function toggleMobileFullscreen(){
-  if(isFullscreen()){
-    var ex=document.exitFullscreen||document.webkitExitFullscreen;
-    if(ex) try{ ex.call(document); }catch(e){}
-  }else{
-    requestMobileFullscreen();
-  }
-}
-if($('btnFullscreen')) $('btnFullscreen').addEventListener('click',toggleMobileFullscreen);
-if($('btnEnterFs')) $('btnEnterFs').addEventListener('click',requestMobileFullscreen);
-['fullscreenchange','webkitfullscreenchange','orientationchange'].forEach(function(ev){
-  window.addEventListener(ev,function(){
-    if(ev==='orientationchange') clearAllInputs();
-    setTimeout(function(){
-      updateOrientation();
-      window.dispatchEvent(new Event('resize'));
-    },120);
-  });
+window.addEventListener('pagehide',clearAllInputs);
+window.addEventListener('apexfullscreenchange',clearAllInputs);
+window.addEventListener('orientationchange',clearAllInputs);
+if(screen.orientation&&screen.orientation.addEventListener) screen.orientation.addEventListener('change',clearAllInputs);
+window.addEventListener('apexorientationchange',function(){
+  clearAllInputs();
+  if(window.ApexMobile.isPortrait()&&state==='racing'&&mode!=='online') togglePause(true);
 });
-window.addEventListener('resize',updateOrientation);
-updateOrientation();
 document.addEventListener('visibilitychange',function(){
-  if(document.hidden&&state==='racing') togglePause(true);
+  clearAllInputs();
+  if(document.hidden&&state==='racing'&&mode!=='online') togglePause(true);
 });
 document.querySelectorAll('.tbtn').forEach(function(btn){
-  var k=btn.dataset.k;
-  function on(e){ e.preventDefault(); initAudio(); keys[k]=true; btn.classList.add('held'); }
-  function off(e){ e.preventDefault(); keys[k]=false; btn.classList.remove('held'); }
-  btn.addEventListener('pointerdown',on);
-  btn.addEventListener('pointerup',off);
-  btn.addEventListener('pointercancel',off);
-  btn.addEventListener('pointerleave',off);
+  btn.addEventListener('pointerdown',function(e){
+    if(e.button!==0||!drivingInputAllowed()||touchPointers.has(e.pointerId)) return;
+    e.preventDefault();
+    initAudio();
+    touchPointers.set(e.pointerId,btn);
+    btn.classList.add('held');
+    updateAction(btn.dataset.k);
+    try{ btn.setPointerCapture(e.pointerId); }catch(err){}
+  });
+  btn.addEventListener('lostpointercapture',function(e){ releaseTouch(e.pointerId); });
   btn.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+});
+['pointerup','pointercancel'].forEach(function(event){
+  window.addEventListener(event,function(e){ releaseTouch(e.pointerId); },true);
 });
 function cycleCam(){
   camMode=(camMode+1)%3;
@@ -97,7 +97,8 @@ function togglePause(force){
     if(isTouch) $('touch').classList.toggle('on',!open);
     return;
   }
-  if(state==='racing'||force===true&&state==='racing'){
+  if(state==='racing'){
+    clearAllInputs();
     state='paused';
     $('pauseInfo').textContent=(mode==='single'?'Free run':'Race')+' · '+(roadType==='snake'?'Winding road':'Straight run')+' · '+(P.dist/1000).toFixed(2)+' km · Score '+Math.floor(P.score).toLocaleString();
     $('pauseSheet').classList.add('open');

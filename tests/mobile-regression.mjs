@@ -1,0 +1,368 @@
+/* Run with Playwright available, or point APEXLANE_PLAYWRIGHT at its index.mjs.
+   APEXLANE_ENGINE=webkit runs the same layout and lifecycle checks in WebKit.
+   APEXLANE_SCREENSHOTS optionally captures representative views outside Git. */
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { basename, extname, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { after, before, test } from 'node:test';
+
+const playwrightPath = process.env.APEXLANE_PLAYWRIGHT;
+const playwright = await import(playwrightPath
+  ? pathToFileURL(resolve(playwrightPath)).href : 'playwright');
+const engine = process.env.APEXLANE_ENGINE || 'chromium';
+const screenshots = process.env.APEXLANE_SCREENSHOTS;
+if (screenshots) mkdirSync(screenshots, { recursive: true });
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const screens = [[568,320],[640,360],[740,360],[844,390],[896,414],[932,430],[1024,600]];
+const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'};
+const server = createServer((req, res) => {
+  const path = new URL(req.url, 'http://localhost').pathname;
+  const file = resolve(root, '.' + (path === '/' ? '/index.html' : path));
+  if (!file.startsWith(resolve(root) + sep)) return res.writeHead(403).end();
+  try {
+    let body = readFileSync(file);
+    if (basename(file) === 'game.bundle.js') {
+      const text = body.toString();
+      const i = text.lastIndexOf('},30);');
+      // The production bundle contains no debug UI. Probe state only on this test server.
+      body = text.slice(0, i) + [
+        '\nwindow.mobileTest={',
+        ' inspect:()=>({state,keys:{...keys},pointers:[...touchPointers.keys()],',
+        ' camera:camera.aspect,elapsed:raceTime,width:renderer.domElement.width,',
+        ' height:renderer.domElement.height,dpr:renderer.getPixelRatio(),gl:!!renderer.getContext(),',
+        ' calls:renderer.info.render.calls,triangles:renderer.info.render.triangles}),',
+        ' race:()=>resetRace("bots"), nearFinish:()=>{P.dist=RACE_DIST-0.02;P.speed=20}',
+        '};\n',
+      ].join('') + text.slice(i);
+    }
+    res.writeHead(200, {'Content-Type':mime[extname(file)] || 'application/octet-stream'}).end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+let browser, url;
+before(async () => {
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  url = 'http://127.0.0.1:' + server.address().port;
+  browser = await playwright[engine].launch(engine === 'chromium'
+    ? {headless:true, args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
+      ...(process.env.APEXLANE_CHROME ? {executablePath:process.env.APEXLANE_CHROME} : {})}
+    : {headless:true});
+});
+after(async () => {
+  await browser?.close();
+  await new Promise(r => server.close(r));
+});
+
+async function usingPage(work, {portrait=false, desktop=false, reducedMotion='no-preference', mock, webgl=true}={}) {
+  const device = playwright.devices[engine === 'webkit' ? 'iPhone 13' : 'Pixel 7'];
+  const viewport = portrait ? {width:320,height:568} : {width:568,height:320};
+  const context = await browser.newContext({
+    viewport, reducedMotion, deviceScaleFactor:1,
+    ...(desktop ? {} : {isMobile:true,hasTouch:true,userAgent:device.userAgent}),
+  });
+  try {
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    if (mock) await page.addInitScript(mock);
+    if (!webgl) await page.route('**/libs/three.bundle.js',route=>route.fulfill({body:'',contentType:'text/javascript'}));
+    await page.goto(url, {waitUntil:'domcontentloaded'});
+    if (webgl) {
+      await page.waitForFunction(()=>Boolean(window.mobileTest) || document.querySelector('#errbox').style.display==='block');
+      assert.equal(await page.locator('#errbox').isVisible(),false,await page.locator('#errbox').textContent());
+    }
+    await work(page, context);
+    assert.deepEqual(errors,[]);
+  } finally { await context.close(); }
+}
+async function shot(page, name) {
+  if (screenshots) await page.screenshot({path:resolve(screenshots,engine+'-'+name+'.png'),animations:'disabled'});
+}
+async function setSize(page, width, height) {
+  await page.setViewportSize({width,height});
+  await page.waitForFunction(([w,h])=>{
+    const r=document.querySelector('#game').getBoundingClientRect();
+    if (Math.abs(r.width-w)>1 || Math.abs(r.height-h)>1) return false;
+    if (!window.mobileTest) return true;
+    const s=mobileTest.inspect();
+    return Math.abs(s.camera-r.width/r.height)<.01;
+  },[width,height]);
+}
+const overlaps = (a,b) => Math.min(a.right,b.right)>Math.max(a.left,b.left)+.25 &&
+  Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+.25;
+
+test('portrait overlay covers the initial page without WebGL, and honors reduced motion', async () => {
+  await usingPage(async page=>{
+    await page.locator('#rotateOverlay').waitFor({state:'visible'});
+    assert.equal(await page.locator('#rotateOverlay').getAttribute('aria-hidden'),'false');
+    assert.equal(await page.locator('#menu').getAttribute('inert'),'');
+    assert.equal(await page.locator('.rotate-logo').getAttribute('alt'),'APEXLANE');
+    assert.equal(await page.locator('.rotate-phone').evaluate(el=>getComputedStyle(el).animationName),'none');
+    assert.equal(await page.evaluate(()=>{
+      document.querySelector('#errbox').style.display='block';
+      return document.elementFromPoint(5,5).closest('#rotateOverlay')?.id;
+    }),'rotateOverlay');
+    await shot(page,'14-portrait-with-renderer-startup-failure');
+    await setSize(page,568,320);
+    await page.locator('#rotateOverlay').waitFor({state:'hidden'});
+    await page.locator('#errbox').waitFor({state:'visible'});
+  },{portrait:true,webgl:false,reducedMotion:'reduce'});
+});
+
+test('a narrow desktop still has desktop controls and no rotation prompt', async () => {
+  await usingPage(async page=>{
+    assert.equal(await page.locator('#rotateOverlay').isVisible(),false);
+    assert.equal(await page.locator('#btnMenuFullscreen').isVisible(),false);
+    assert.equal(await page.locator('html').getAttribute('data-mobile'),null);
+  },{portrait:true,desktop:true});
+});
+
+test('seven mobile landscape/portrait pairs keep the HUD clear and the drawing buffer proportional', async () => {
+  await usingPage(async page=>{
+    await page.evaluate(()=>{
+      for (const [key,value] of Object.entries({top:12,right:34,bottom:18,left:29}))
+        document.documentElement.style.setProperty('--safe-'+key,value+'px');
+      mobileTest.race();
+    });
+    let count=0;
+    for (const [width,height] of screens) {
+      await setSize(page,width,height);
+      await page.locator('#rotateOverlay').waitFor({state:'hidden'});
+      if(await page.locator('#pauseSheet').isVisible()) await page.locator('#btnResume').click();
+      const layout=await page.evaluate(()=>{
+        const selectors=['#posPlate','#scorePlate','.hud-btns','#progressWrap','#speedo','.tgroup:first-child','.tgroup:last-child'];
+        const read=selector=>document.querySelector(selector).getBoundingClientRect().toJSON();
+        return {rects:selectors.map(read),canvas:read('canvas'),touch:[...document.querySelectorAll('.tbtn')]
+          .map(button=>button.getBoundingClientRect().toJSON()), state:mobileTest.inspect()};
+      });
+      for (const [i,rect] of layout.rects.entries()) {
+        assert.ok(rect.width>0&&rect.height>0, width+'x'+height+' missing '+i);
+        assert.ok(rect.left>=28&&rect.right<=width-33&&rect.top>=11&&rect.bottom<=height-17,
+          width+'x'+height+' unsafe bounds '+JSON.stringify(rect));
+        for (const [j,other] of layout.rects.slice(i+1).entries()) {
+          assert.equal(overlaps(rect,other),false,width+'x'+height+' overlapping '+i+'/'+(i+j+1));
+        }
+      }
+      for (const button of layout.touch) assert.ok(button.width>=44&&button.height>=44);
+      const [position,score,buttons,progress,speed,steer,pedals]=layout.rects;
+      assert.ok(position.right<buttons.left&&score.left>buttons.right);
+      assert.ok(progress.top>=buttons.bottom);
+      assert.ok(steer.right<speed.left&&pedals.left>speed.right);
+      assert.ok(Math.abs(speed.left+speed.width/2-width/2)<1);
+      assert.ok(layout.canvas.width>=width-1&&layout.canvas.height>=height-1);
+      assert.ok(Math.abs(layout.state.width/width-layout.state.dpr)<.01);
+      assert.ok(Math.abs(layout.state.height/height-layout.state.dpr)<.01);
+      assert.equal(layout.state.gl,true);
+      await shot(page,'hud-'+width+'x'+height);
+      await setSize(page,height,width);
+      await page.locator('#rotateOverlay').waitFor({state:'visible'});
+      assert.equal(await page.locator('.rotate-phone').evaluate(el=>getComputedStyle(el).animationName),'rotatePhone');
+      await shot(page,'portrait-'+height+'x'+width);
+      count++;
+    }
+    assert.equal(count,7);
+  });
+});
+
+test('main menu, race options, garage, settings, room, lobby, countdown, HUD, pause, results and error layouts', async () => {
+  await usingPage(async page=>{
+    const click = selector => page.locator(selector).first().click();
+    const inView = async selector => {
+      const r=await page.locator(selector).first().boundingBox();
+      assert.ok(r&&r.x>=0&&r.y>=0&&r.x+r.width<=569&&r.y+r.height<=321,selector+' '+JSON.stringify(r));
+    };
+    assert.equal(await page.locator('#menu').isVisible(),true);
+    await inView('[data-go="settings"]'); await shot(page,'01-home');
+    await click('.cinema-nav [data-go="play"]'); await inView('#btnBots'); await shot(page,'02-race-selection');
+    await click('.cinema-back'); await click('.cinema-nav [data-go="garage"]');
+    await inView('#carNext'); await shot(page,'03-garage');
+    await click('#carNext'); await inView('.swatch:last-child'); await shot(page,'04-vehicle-selection');
+    await click('.cinema-back'); await click('.cinema-nav [data-go="settings"]');
+    await inView('#nitroPick');
+    const settingsFit=await page.locator('.cinema-detail').evaluate(el=>el.scrollHeight<=el.clientHeight+1);
+    assert.equal(settingsFit,true); await shot(page,'05-settings');
+    await click('.cinema-back'); await click('.cinema-nav [data-go="multi"]'); await click('#btnOnline');
+    await inView('#btnJoin'); await shot(page,'06-room-creation');
+    await page.evaluate(()=>{
+      document.querySelector('#onlineHome').style.display='none';
+      document.querySelector('#onlineLobby').style.display='';
+      document.querySelector('#roomCode').textContent='GRID23';
+      document.querySelector('#lobbyList').innerHTML='<li>Driver <span>Host · You</span></li><li>Friend <span>Ready</span></li>';
+    });
+    await inView('#btnLeaveOnline'); await shot(page,'07-lobby-layout');
+    await click('#btnLeaveOnline'); await click('#btnOnlineClose');
+    await page.evaluate(()=>mobileTest.race()); await shot(page,'08-countdown');
+    await page.waitForFunction(()=>mobileTest.inspect().state==='racing');
+    await shot(page,'09-gameplay');
+    await click('#btnPause'); await inView('#btnRestart'); await shot(page,'10-pause');
+    await click('#btnResume');
+    await page.evaluate(()=>mobileTest.nearFinish());
+    await page.locator('#finishSheet').waitFor({state:'visible'});
+    assert.equal(await page.evaluate(()=>mobileTest.inspect().state),'finished');
+    await inView('#btnFinishMenu');
+    const reserved=await page.evaluate(()=>{
+      const results=document.querySelector('#resultsScroll').getBoundingClientRect();
+      const again=document.querySelector('#btnAgain').getBoundingClientRect();
+      return again.top>=results.bottom;
+    });
+    assert.equal(reserved,true);
+    await shot(page,'11-results');
+    await setSize(page,320,568); await shot(page,'12-orientation');
+    await setSize(page,568,320);
+    await page.evaluate(()=>{
+      const e=document.querySelector('#errbox'); e.style.display='block';
+      e.textContent='WebGL is not available in this browser, so the 3D game cannot start.';
+    });
+    await inView('#errbox'); await shot(page,'13-error');
+  },{mock:()=>{Element.prototype.requestFullscreen=undefined;Element.prototype.webkitRequestFullscreen=undefined;Element.prototype.webkitRequestFullScreen=undefined;}});
+});
+
+test('gesture calls fullscreen synchronously, refusal is announced and never retried automatically', async () => {
+  await usingPage(async page=>{
+    await page.evaluate(()=>{
+      Object.defineProperty(document,'fullscreenEnabled',{value:true});
+      window.fullscreenCalls=0;
+      Object.defineProperty(document.documentElement,'requestFullscreen',{value:function(){
+        window.fullscreenCalls++;
+        window.gestureDuringRequest=navigator.userActivation?.isActive;
+        return Promise.reject(new Error('Test denial'));
+      }});
+    });
+    await page.locator('.cinema-nav [data-go="play"]').click();
+    await page.locator('#fullscreenStatus').filter({hasText:'Fullscreen was blocked'}).waitFor({state:'visible',timeout:8000});
+    assert.equal(await page.evaluate(()=>window.fullscreenCalls),1);
+    if(engine==='chromium') assert.equal(await page.evaluate(()=>window.gestureDuringRequest),true);
+    assert.equal(await page.locator('html').getAttribute('data-fullscreen'),null);
+    await page.locator('[data-go="home"]').click();
+    await page.locator('.cinema-nav [data-go="play"]').click();
+    assert.equal(await page.evaluate(()=>window.fullscreenCalls),1);
+    await page.locator('#btnMenuFullscreen').click();
+    assert.equal(await page.evaluate(()=>window.fullscreenCalls),2);
+  });
+});
+
+test('prefixed fullscreen updates button state on entry and exit, with one lock attempt', async () => {
+  await usingPage(async page=>{
+    await page.evaluate(()=>{
+      const root=document.documentElement;
+      Object.defineProperties(root,{
+        requestFullscreen:{value:undefined},
+        webkitRequestFullscreen:{value:function(){
+          window.prefixedElement=this;
+          document.dispatchEvent(new Event('webkitfullscreenchange'));
+        }},
+      });
+      Object.defineProperties(document,{
+        fullscreenElement:{value:null},
+        webkitFullscreenElement:{get:()=>window.prefixedElement||null},
+        webkitExitFullscreen:{value:function(){
+          window.prefixedElement=null;
+          document.dispatchEvent(new Event('webkitfullscreenchange'));
+        }},
+      });
+      window.locks=[];
+      const orientation={lock:kind=>{window.locks.push(kind);return Promise.resolve();}};
+      Object.defineProperty(screen,'orientation',{value:orientation});
+    });
+    await page.locator('#btnMenuFullscreen').click();
+    await page.waitForFunction(()=>document.documentElement.hasAttribute('data-fullscreen'),undefined,{timeout:8000});
+    assert.equal(await page.locator('#btnMenuFullscreen').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('#btnMenuFullscreen').innerText(),'Exit Fullscreen');
+    assert.deepEqual(await page.evaluate(()=>window.locks),['landscape']);
+    await page.locator('#btnMenuFullscreen').click();
+    await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-fullscreen'),undefined,{timeout:8000});
+    assert.equal(await page.locator('#btnMenuFullscreen').getAttribute('aria-pressed'),'false');
+    assert.equal(await page.locator('#btnMenuFullscreen').innerText(),'Enter Fullscreen');
+  });
+});
+
+test('Chromium fullscreen API enters from Play and exits via the menu control', {skip:engine!=='chromium'}, async () => {
+  await usingPage(async page=>{
+    await page.locator('.cinema-nav [data-go="play"]').tap();
+    await page.waitForFunction(()=>document.fullscreenElement===document.documentElement&&document.documentElement.hasAttribute('data-fullscreen'));
+    assert.equal(await page.locator('#btnMenuFullscreen').getAttribute('aria-pressed'),'true');
+    await page.locator('#btnMenuFullscreen').tap();
+    await page.waitForFunction(()=>!document.fullscreenElement&&!document.documentElement.hasAttribute('data-fullscreen'));
+    assert.equal(await page.locator('#btnMenuFullscreen').getAttribute('aria-pressed'),'false');
+    await page.locator('.cinema-back').tap();
+    await page.locator('.cinema-nav [data-go="play"]').tap();
+    assert.equal(await page.evaluate(()=>Boolean(document.fullscreenElement)),false);
+  });
+});
+
+test('pointer ownership, cancellation, input cleanup, and offline pause on rotation', async () => {
+  await usingPage(async (page,context)=>{
+    await page.evaluate(()=>mobileTest.race());
+    await page.waitForFunction(()=>mobileTest.inspect().state==='racing');
+    const keys=()=>page.evaluate(()=>mobileTest.inspect().keys);
+    const inject=(event,action,id)=>page.evaluate(({event,action,id})=>{
+      const target=action?document.querySelector('.tbtn[data-k="'+action+'"]'):window;
+      target.dispatchEvent(new PointerEvent(event,{bubbles:true,pointerId:id,pointerType:'touch',button:0}));
+    },{event,action,id});
+    if(engine==='chromium'){
+      const cdp=await context.newCDPSession(page);
+      const centers=await page.locator('.tbtn[data-k=gas],.tbtn[data-k=left],.tbtn[data-k=nitro]').evaluateAll(els=>els.map((el,id)=>{
+        const r=el.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2,id:id+1};
+      }));
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:centers});
+      assert.deepEqual(await keys(),{gas:true,brake:false,left:true,right:false,nitro:true,drift:false});
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:centers.map((p,i)=>i===0?{...p,y:p.y-90}:p)});
+      assert.equal((await keys()).left,true);
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+      assert.equal(Object.values(await keys()).some(Boolean),false);
+      assert.equal(await page.evaluate(()=>scrollX+scrollY),0);
+      await cdp.detach();
+    }
+    await inject('pointerdown','gas',21); await inject('pointerdown','gas',22);
+    await inject('pointerdown','drift',23); await inject('pointerdown','brake',24);
+    await inject('pointercancel',null,21);
+    assert.deepEqual(await keys(),{gas:true,brake:true,left:false,right:false,nitro:false,drift:true});
+    await inject('lostpointercapture','gas',22);
+    assert.equal((await keys()).gas,false);
+    await inject('pointerdown','gas',26);
+    await page.evaluate(()=>window.dispatchEvent(new Event('orientationchange')));
+    assert.equal(Object.values(await keys()).some(Boolean),false);
+    assert.equal(await page.evaluate(()=>mobileTest.inspect().state),'racing');
+    await inject('pointerdown','gas',27);
+    await setSize(page,320,568);
+    await page.locator('#rotateOverlay').waitFor({state:'visible'});
+    assert.equal(await page.evaluate(()=>mobileTest.inspect().state),'paused');
+    assert.equal(Object.values(await keys()).some(Boolean),false);
+    await setSize(page,568,320);
+    await page.locator('#btnResume').tap();
+    assert.equal(await page.evaluate(()=>mobileTest.inspect().state),'racing');
+    await inject('pointerdown','gas',25);
+    await page.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{value:true,configurable:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+      delete document.hidden;
+    });
+    assert.equal(await page.evaluate(()=>mobileTest.inspect().state),'paused');
+    assert.equal(Object.values(await keys()).some(Boolean),false);
+  });
+});
+
+test('landscape rendering reports canvas load and animation cadence', async () => {
+  await usingPage(async page=>{
+    await setSize(page,844,390);
+    await page.evaluate(()=>mobileTest.race());
+    await page.waitForFunction(()=>mobileTest.inspect().state==='racing');
+    const metrics=await page.evaluate(()=>new Promise(resolve=>{
+      const start=performance.now();
+      let frames=0;
+      function tick(now) {
+        frames++;
+        if(now-start<1500) return requestAnimationFrame(tick);
+        const {width,height,calls,triangles}=mobileTest.inspect();
+        resolve({frames,ms:Math.round(now-start),width,height,calls,triangles});
+      }
+      requestAnimationFrame(tick);
+    }));
+    assert.ok(metrics.frames>0&&metrics.calls>0&&metrics.triangles>0);
+    console.log(engine+' local render sample '+JSON.stringify(metrics));
+  });
+});

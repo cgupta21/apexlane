@@ -1,0 +1,291 @@
+/* The same visual viewport drives the canvas, sheets and input overlays. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+#btnMenuFullscreen { display: none; }
+.menu-tools { display: contents; }
+.race-messages { display: contents; }
+#rotateOverlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #10100e;
+  color: #f4f1e9;
+  place-items: center;
+  text-align: center;
+  padding: max(16px,var(--safe-top)) max(16px,var(--safe-right)) max(16px,var(--safe-bottom)) max(16px,var(--safe-left));
+  overflow: auto;
+}
+[data-mobile][data-portrait] #rotateOverlay { display: grid; }
+.rotate-card { max-width: 300px; display: grid; justify-items: center; gap: 14px; }
+.rotate-logo { width: min(174px, 100%); height: auto; }
+.rotate-phone { width: 54px; height: 54px; color: #dfc07d; animation: rotatePhone 2.2s ease-in-out infinite; }
+.rotate-card h2 { margin: 0; font-size: 20px; letter-spacing: .04em; color: #dfc07d; }
+.rotate-card p { margin: 0; font-size: 13px; color: #e0dacb; }
+@keyframes rotatePhone {
+  0%, 20% { transform: rotate(0deg); }
+  55%, 80% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rotate-phone { animation: none; }
+}
+#errbox, #fullscreenStatus {
+  position: fixed;
+  inset: auto;
+  top: calc(var(--mobile-top, 0px) + max(8px, var(--safe-top)));
+  left: calc(var(--mobile-left, 0px) + max(8px, var(--safe-left)));
+  width: calc(var(--mobile-width, 100%) - max(8px, var(--safe-left)) - max(8px, var(--safe-right)));
+  z-index: 50;
+  background: #3a1414;
+  color: #ffd9d4;
+  border: 1px solid #ff5a4e;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#errbox { max-height: 45dvh; overflow: auto; }
+#fullscreenStatus {
+  top: auto;
+  bottom: max(10px, var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(76vw, 420px);
+  text-align: center;
+  border-color: #dfc07d;
+  color: #f4f1e9;
+  background: #10100e;
+  pointer-events: none;
+}
+[data-portrait] #fullscreenStatus { display: none; }
+[data-mobile] #fullscreenStatus {
+  top: calc(var(--mobile-top,0px) + var(--pad-top) + 46px);
+  bottom: auto;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+[data-mobile] #hud.on ~ #fullscreenStatus {
+  top: calc(var(--mobile-top,0px) + var(--pad-top) + 61px);
+}
+[data-mobile][data-fullscreen-notice] #hud .race-messages {
+  top: calc(var(--pad-top) + 87px);
+}
+
+html[data-mobile] {
+  --pad-top: max(6px, var(--safe-top));
+  --pad-right: max(8px, var(--safe-right));
+  --pad-bottom: max(6px, var(--safe-bottom));
+  --pad-left: max(8px, var(--safe-left));
+  overscroll-behavior: none;
+}
+[data-mobile] :is(#game, #menu, #hud, #touch, .sheet, #rotateOverlay) {
+  inset: auto;
+  top: var(--mobile-top, 0px);
+  left: var(--mobile-left, 0px);
+  width: var(--mobile-width, 100%);
+  height: 100vh;
+  height: var(--mobile-height, 100dvh);
+}
+[data-mobile] #game canvas { touch-action: none; }
+[data-mobile] #menu { --edge: 12px; }
+[data-mobile] #menu .brand {
+  top: var(--pad-top);
+  left: var(--pad-left);
+  right: var(--pad-right);
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 6px;
+}
+[data-mobile] #menu .cinema-brand h1 { width: clamp(116px, 28vw, 260px); }
+[data-mobile] #menu .cinema-brand .gold-line { margin: 5px 0 0; }
+[data-mobile] #menu .menu-tools { display: flex; gap: 6px; flex-wrap: nowrap; pointer-events: auto; }
+[data-mobile] #menu .envpick button { min-height: 38px; font-size: 11px; padding: 3px 7px; }
+[data-mobile] #btnMenuFullscreen {
+  display: block;
+  pointer-events: auto;
+  padding: 4px 8px;
+  min-height: 44px;
+  background: #10100ee8;
+  color: #dfc07d;
+  border: 1px solid #ffffff30;
+  border-radius: 3px;
+  font-size: 11px;
+}
+[data-mobile] #menu .cinema-content {
+  left: var(--pad-left);
+  top: calc(var(--pad-top) + 51px);
+  bottom: calc(var(--pad-bottom) + 19px);
+  width: min(230px, 46%);
+  justify-content: flex-end;
+}
+[data-mobile] #menu .cinema-nav { gap: 1px; }
+[data-mobile] #menu .cinema-link { min-height: 44px; padding: 4px 0; font-size: 20px; }
+[data-mobile] #menu .hero-link { font-size: 29px; }
+[data-mobile] #menu .cinema-vehicle { right: var(--pad-right); bottom: calc(var(--pad-bottom) + 19px); }
+[data-mobile] #menu .cinema-footer { left: var(--pad-left); bottom: var(--pad-bottom); }
+
+[data-mobile] #menu:not([data-view="home"]) .cinema-content {
+  top: calc(var(--pad-top) + 51px);
+  bottom: var(--pad-bottom);
+  width: min(570px, calc(100% - var(--pad-left) - var(--pad-right)));
+  max-height: none;
+  justify-content: flex-start;
+}
+[data-mobile][data-fullscreen-notice] #menu:not([data-view="home"]) .cinema-content {
+  top: calc(var(--pad-top) + 75px);
+}
+[data-mobile] #menu:not([data-view="home"]) .cinema-detail {
+  display: grid;
+  align-content: start;
+  grid-template-columns: auto minmax(0,1fr);
+  column-gap: 10px;
+  background: #10100eee;
+  border: 1px solid #dfc07d44;
+  padding: 3px 8px 7px;
+  margin: 0;
+  max-height: 100%;
+  touch-action: pan-y;
+}
+[data-mobile] #menu :is(.cinema-race,.cinema-garage,.cinema-settings) { grid-column: 1 / -1; min-width: 0; }
+[data-mobile] #menu .cinema-detail h2 { margin: 0; align-self: center; font-size: 20px; }
+[data-mobile] #menu .cinema-back { min-height: 42px; }
+[data-mobile] #menu .roadpick { margin-bottom: 5px; }
+[data-mobile] #menu .roadcard { min-height: 44px; }
+[data-mobile] #menu .roadpick-label { margin-bottom: 2px; }
+[data-mobile] #menu .options { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 8px; margin-bottom: 5px; }
+[data-mobile] #menu .optgroup { gap: 2px; }
+[data-mobile] #menu .seg button { min-height: 38px; }
+[data-mobile] #menu .optnote { grid-column: 1 / -1; }
+[data-mobile] #menu:is([data-view="play"],[data-view="multi"]) .optnote { display: none; }
+[data-mobile] #menu:is([data-view="play"],[data-view="multi"]) .modes {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
+[data-mobile] #menu .mode { min-height: 44px; min-width: 0; padding: 5px 8px; }
+[data-mobile] #menu .garage { margin-top: 4px; }
+[data-mobile] #menu .garage .arrow { min-height: 44px; width: 38px; }
+[data-mobile] #menu .stats { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 8px; }
+[data-mobile] #menu .swatches { gap: 12px; margin-top: 3px; max-width: none; }
+[data-mobile] #menu .swatch { width: 40px; height: 40px; }
+
+[data-mobile] .hud-top {
+  inset: var(--pad-top) var(--pad-right) auto var(--pad-left);
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  gap: 5px;
+  padding: 0;
+}
+[data-mobile] #posPlate { grid-column: 1; grid-row: 1; justify-self: start; }
+[data-mobile] #scorePlate { grid-column: 3; grid-row: 1; justify-self: end; }
+[data-mobile] :is(#posPlate,#scorePlate) { min-width: 0; max-width: 100%; padding: 5px 7px; overflow-wrap: anywhere; }
+[data-mobile] #posPlate .pos, [data-mobile] #scorePlate .score { font-size: clamp(16px, 3.3vw, 24px); }
+[data-mobile] :is(#posPlate,#scorePlate) .sub { font-size: 10px; line-height: 1.12; }
+[data-mobile] .hud-btns { grid-column: 2; grid-row: 1; gap: 4px; }
+[data-mobile] .hud-btns button {
+  width: 44px;
+  height: 44px;
+  font-size: 15px;
+  touch-action: manipulation;
+}
+[data-mobile] #btnFullscreen { display: grid; place-items: center; }
+[data-mobile] #progressWrap {
+  top: calc(var(--pad-top) + 50px);
+  width: clamp(110px, 30%, 280px);
+}
+[data-mobile] .race-messages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  position: absolute;
+  top: calc(var(--pad-top) + 62px);
+  left: max(12%, var(--pad-left));
+  right: max(12%, var(--pad-right));
+}
+[data-mobile] #hud .race-messages > :is(#wrongway,#jumpTag,#turnTag,#toast) {
+  position: static;
+  transform: none;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-size: clamp(10px, 2.2vw, 14px);
+  padding: 2px 7px;
+}
+[data-mobile] #toast:not(.active) { display: none; }
+[data-mobile] #countdown { top: 47%; max-width: 90%; font-size: clamp(38px, 14dvh, 78px); }
+[data-mobile] #speedo {
+  right: auto;
+  left: 50%;
+  bottom: var(--pad-bottom);
+  transform: translateX(-50%);
+  width: clamp(100px, 18%, 150px);
+  padding: 3px 6px 5px;
+  background: #10100ed9;
+  text-align: center;
+}
+[data-mobile] #speedNum { font-size: clamp(25px, 8dvh, 44px); line-height: 1; }
+[data-mobile] #speedo .unit { font-size: 9px; }
+[data-mobile] #boostTag { min-height: 13px; font-size: 9px; }
+[data-mobile] #nitroWrap { width: 84%; height: 6px; margin: 4px auto 0; }
+[data-mobile] #nitroLabel { display: none; }
+[data-mobile] #touch { padding: 0 var(--pad-right) var(--pad-bottom) var(--pad-left); align-items: flex-end; }
+[data-mobile] .tgroup { gap: 4px; pointer-events: none; }
+[data-mobile] .tgroup:last-child { display: grid; grid-template-columns: repeat(2,auto); width: auto; }
+[data-mobile] .tgroup .tbtn {
+  width: clamp(44px, 8.3vw, 66px);
+  height: clamp(44px, 13dvh, 65px);
+  padding: 0;
+  font-size: clamp(10px,1.6vw,13px);
+  pointer-events: auto;
+  touch-action: none;
+  background: #10100ec9;
+}
+[data-mobile] .tgroup .tbtn.held { background: var(--accent); color: #0c0d0f; }
+[data-mobile] .tgroup .tbtn.nitrobtn.held { background: #19c8e8; color: #06222b; }
+
+[data-mobile] .sheet { padding: var(--pad-top) var(--pad-right) var(--pad-bottom) var(--pad-left); }
+[data-mobile] .sheet .card {
+  width: min(530px,100%);
+  max-height: 100%;
+  padding: 8px 12px;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  touch-action: pan-y;
+}
+[data-mobile] .card h2 { font-size: 20px; margin: 0 0 3px; }
+[data-mobile] .card p { font-size: 12px; line-height: 1.3; margin: 3px 0; }
+[data-mobile] .card label { margin: 5px 0 3px; }
+[data-mobile] .card input { min-height: 42px; padding: 4px 8px; font-size: 16px; }
+[data-mobile] .card input.code { font-size: 18px; letter-spacing: .2em; }
+[data-mobile] .card .row { margin-top: 4px; gap: 5px; }
+[data-mobile] :is(.card,.rotate-card) .btn { min-height: 44px; padding: 5px 7px; font-size: 13px; }
+[data-mobile] .roomcode { padding: 2px 0; font-size: 30px; }
+[data-mobile] .lobby { margin-top: 4px; }
+[data-mobile] .lobby li { gap: 6px; padding: 4px 2px; }
+[data-mobile] #onlineHome { display: grid; grid-template-columns: minmax(100px, 1fr) 2fr; gap: 3px 7px; }
+[data-mobile] #onlineHome > :is(label,.row:first-child) { grid-column: 1 / -1; }
+[data-mobile] #onlineHome > .row:last-child { margin-top: 0; }
+[data-mobile] #finishSheet .card { display: flex; flex-direction: column; }
+[data-mobile] #finishSheet .bigplace { font-size: clamp(30px, 9dvh, 52px); }
+[data-mobile] #resultsScroll { overflow-y: auto; min-height: 0; }
+[data-mobile] #finishSheet .row { flex-shrink: 0; }
+[data-mobile] .results { margin-top: 3px; font-size: 13px; table-layout: fixed; }
+[data-mobile] .results td { padding: 3px 4px; overflow-wrap: anywhere; }
+[data-mobile] .results td:first-child { width: 34px; }
+[data-mobile] .results td:last-child { width: 76px; }
+.mobile-controls-note { display: none; }
+[data-mobile] #menu .controls-note:not(.mobile-controls-note) { display: none; }
+[data-mobile] #menu .mobile-controls-note { display: block; font-size: 12px; line-height: 1.4; }
+[data-mobile] #menu .cinema-settings p, [data-mobile] #menu:not([data-view="home"]) .cinema-footer { display: none; }
+@media (max-height: 320px) {
+  [data-mobile] #menu[data-view="settings"] .cinema-settings { margin-top: 4px; padding-top: 4px; }
+  [data-mobile] #menu .controls-note { margin-top: 3px; line-height: 1.35; }
+}

@@ -85,18 +85,35 @@ var renderer;
 try{
   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 }catch(e){ $('errbox').style.display='block'; $('errbox').textContent='WebGL is not available in this browser, so the 3D game cannot start.'; return; }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));
-renderer.setSize(window.innerWidth,window.innerHeight);
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.12;
-$('game').appendChild(renderer.domElement);
+var gameViewport=$('game');
+gameViewport.appendChild(renderer.domElement);
 
 var scene=new THREE.Scene();
 scene.fog=new THREE.Fog(0xe8906a,60,420);
-var camera=new THREE.PerspectiveCamera(62,window.innerWidth/window.innerHeight,0.1,900);
+var camera=new THREE.PerspectiveCamera(62,1,0.1,900);
+var renderWidth=0,renderHeight=0,renderDpr=0,resizeFrame=0;
+function resizeGame(){
+  resizeFrame=0;
+  var width=gameViewport.clientWidth,height=gameViewport.clientHeight;
+  var dpr=Math.min(window.devicePixelRatio||1,1.75);
+  if(!width||!height||(width===renderWidth&&height===renderHeight&&dpr===renderDpr)) return;
+  if(dpr!==renderDpr) renderer.setPixelRatio(dpr);
+  renderWidth=width; renderHeight=height; renderDpr=dpr;
+  camera.aspect=width/height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(width,height,false);
+}
+function queueGameResize(){
+  if(!resizeFrame) resizeFrame=requestAnimationFrame(resizeGame);
+}
+window.addEventListener('resize',queueGameResize);
+if(typeof ResizeObserver==='function') new ResizeObserver(queueGameResize).observe(gameViewport);
+resizeGame();
 camera.position.set(4.6,1.7,5.6);
 
 var hemi=new THREE.HemisphereLight(0xffd9b0,0x3a3230,0.85); scene.add(hemi);
@@ -985,10 +1002,10 @@ var P={dist:0,x:0,y:0,vy:0,airborne:false,airTime:0,airStart:0,pitch:0,roll:0,ro
 var eventCd=0;
 var raceTime=0,countdownT=0,camMode=0,menuAngle=0.6,toastTimer=0;
 var keys={gas:false,brake:false,left:false,right:false,nitro:false,drift:false};
-var isTouch=('ontouchstart' in window)||navigator.maxTouchPoints>0;
+var isTouch=!!(window.ApexMobile&&window.ApexMobile.isMobile);
 
 function toast(msg,secs){
-  var t=$('toast'); t.textContent=msg; t.style.opacity='1'; toastTimer=secs||1.6;
+  var t=$('toast'); t.textContent=msg; t.style.opacity='1'; t.classList.add('active'); toastTimer=secs||1.6;
 }
 function fmtTime(s){
   var m=Math.floor(s/60), sec=s-m*60;
@@ -998,6 +1015,7 @@ function ordinal(n){ return n+(n===1?'st':n===2?'nd':n===3?'rd':'th'); }
 
 function resetRace(newMode,shared){
   if(newMode==='online'&&!shared) return;
+  if(typeof clearAllInputs==='function') clearAllInputs();
   mode=newMode;
   clearActors();
   P.dist=0; P.x=0; P.y=0; P.vy=0; P.airborne=false; P.airTime=0; P.pitch=0; P.roll=0; P.rollVel=0; P.suspY=0; P.suspVy=0; P.onRamp=null; P.speed=0; P.steer=0; P.steerAngle=0; P.heading=0; P.slip=0; P.angVel=0; P.kbX=0; P.impactTimer=0; P.nitro=NITRO_MODES[nitroMode].start;
@@ -1057,6 +1075,7 @@ function buildProgressDots(){
   }
 }
 function quitToMenu(){
+  if(typeof clearAllInputs==='function') clearAllInputs();
   state='menu'; clearActors();
   $('hud').classList.remove('on'); $('touch').classList.remove('on');
   $('pauseSheet').classList.remove('open'); $('finishSheet').classList.remove('open');
@@ -1082,6 +1101,7 @@ function playerPosition(){
   return 1;
 }
 function finishRace(){
+  if(typeof clearAllInputs==='function') clearAllInputs();
   state='finished';
   var rows=standings(), pos=playerPosition();
   $('finishPlace').textContent=mode==='single'?Math.floor(P.score).toLocaleString():ordinal(pos);
@@ -2293,7 +2313,7 @@ function frame(now){
       var goAt=mode==='online'?onlineRace.goAt:null;
       var waiting=mode==='online'&&(goAt===null||onlineRace.awaitingAck&&now>=goAt);
       if(mode==='online') countdownT=waiting?ONLINE_COUNTDOWN/1000:(goAt-now)/1000;
-      else countdownT-=dt;
+      else if(!document.hidden&&!(window.ApexMobile&&window.ApexMobile.isPortrait())) countdownT-=dt;
       var n=mode==='online'?Math.ceil(countdownT):Math.ceil(countdownT-0.6);
       var cd=$('countdown');
       if(waiting){ cd.textContent='Ready…'; }
@@ -2342,7 +2362,7 @@ function frame(now){
       updateHUD();
     }
     if(state==='finished') updateRemote(dt,now);
-    if(toastTimer>0){ toastTimer-=dt; if(toastTimer<=0) $('toast').style.opacity='0'; }
+    if(toastTimer>0){ toastTimer-=dt; if(toastTimer<=0){ $('toast').style.opacity='0'; $('toast').classList.remove('active'); } }
     updateFlames(dt);
     updateSmoke(dt);
     updateVehicleHeadlights();
@@ -2362,82 +2382,82 @@ function frame(now){
 
 /* ---------------- Input ---------------- */
 var KEYMAP={KeyW:'gas',ArrowUp:'gas',KeyS:'brake',ArrowDown:'brake',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'nitro',KeyN:'nitro',ShiftLeft:'drift',ShiftRight:'drift'};
+var activeKeys=new Set(),touchPointers=new Map();
+function drivingInputAllowed(){
+  return !document.hidden&&!(window.ApexMobile&&window.ApexMobile.isPortrait())&&
+    (state==='racing'||state==='countdown')&&!$('pauseSheet').classList.contains('open');
+}
+function updateAction(action){
+  var held=false;
+  activeKeys.forEach(function(code){ if(KEYMAP[code]===action) held=true; });
+  touchPointers.forEach(function(btn){ if(btn.dataset.k===action) held=true; });
+  keys[action]=held;
+}
 document.addEventListener('keydown',function(e){
   if(e.target&&e.target.tagName==='INPUT') return;
+  if(window.ApexMobile&&window.ApexMobile.isPortrait()) return;
   initAudio();
-  if(KEYMAP[e.code]&&!(mode==='online'&&$('pauseSheet').classList.contains('open'))){ keys[KEYMAP[e.code]]=true; e.preventDefault(); }
+  if(KEYMAP[e.code]&&drivingInputAllowed()){
+    e.preventDefault();
+    activeKeys.add(e.code);
+    updateAction(KEYMAP[e.code]);
+  }
+  if(e.repeat) return;
   if(e.code==='KeyC') cycleCam();
   if(e.code==='KeyP'||e.code==='Escape') togglePause();
   if(e.code==='KeyM') toggleMute();
 });
 document.addEventListener('keyup',function(e){
-  if(KEYMAP[e.code]){ keys[KEYMAP[e.code]]=false; e.preventDefault(); }
+  if(!activeKeys.delete(e.code)) return;
+  updateAction(KEYMAP[e.code]);
+  e.preventDefault();
 });
+function releaseTouch(pointer){
+  var btn=touchPointers.get(pointer);
+  if(!btn) return;
+  touchPointers.delete(pointer);
+  btn.classList.toggle('held',Array.from(touchPointers.values()).includes(btn));
+  updateAction(btn.dataset.k);
+}
 function clearAllInputs(){
+  activeKeys.clear();
+  var pointers=Array.from(touchPointers);
+  touchPointers.clear();
+  pointers.forEach(function(entry){
+    var btn=entry[1];
+    btn.classList.remove('held');
+    if(btn.hasPointerCapture&&btn.hasPointerCapture(entry[0])) btn.releasePointerCapture(entry[0]);
+  });
   Object.keys(keys).forEach(function(k){ keys[k]=false; });
-  document.querySelectorAll('.tbtn.held').forEach(function(b){ b.classList.remove('held'); });
 }
 window.addEventListener('blur',clearAllInputs);
-window.addEventListener('touchcancel',clearAllInputs);
-function updateOrientation(){
-  var ov=$('rotateOverlay'); if(!ov) return;
-  if(!isTouch){ ov.classList.remove('on'); ov.setAttribute('aria-hidden','true'); return; }
-  var portrait=window.innerHeight>window.innerWidth;
-  ov.classList.toggle('on',portrait);
-  ov.setAttribute('aria-hidden',portrait?'false':'true');
-  if(portrait){
-    clearAllInputs();
-    if(state==='racing'&&mode!=='online') togglePause(true);
-  }
-}
-function isFullscreen(){
-  return !!(document.fullscreenElement||document.webkitFullscreenElement);
-}
-function requestMobileFullscreen(){
-  var el=document.documentElement;
-  var req=el.requestFullscreen||el.webkitRequestFullscreen;
-  if(req){
-    try{
-      var p=req.call(el);
-      if(p&&p.then) p.then(function(){
-        if(screen.orientation&&screen.orientation.lock) screen.orientation.lock('landscape').catch(function(){});
-      }).catch(function(){});
-    }catch(e){}
-  }
-}
-function toggleMobileFullscreen(){
-  if(isFullscreen()){
-    var ex=document.exitFullscreen||document.webkitExitFullscreen;
-    if(ex) try{ ex.call(document); }catch(e){}
-  }else{
-    requestMobileFullscreen();
-  }
-}
-if($('btnFullscreen')) $('btnFullscreen').addEventListener('click',toggleMobileFullscreen);
-if($('btnEnterFs')) $('btnEnterFs').addEventListener('click',requestMobileFullscreen);
-['fullscreenchange','webkitfullscreenchange','orientationchange'].forEach(function(ev){
-  window.addEventListener(ev,function(){
-    if(ev==='orientationchange') clearAllInputs();
-    setTimeout(function(){
-      updateOrientation();
-      window.dispatchEvent(new Event('resize'));
-    },120);
-  });
+window.addEventListener('pagehide',clearAllInputs);
+window.addEventListener('apexfullscreenchange',clearAllInputs);
+window.addEventListener('orientationchange',clearAllInputs);
+if(screen.orientation&&screen.orientation.addEventListener) screen.orientation.addEventListener('change',clearAllInputs);
+window.addEventListener('apexorientationchange',function(){
+  clearAllInputs();
+  if(window.ApexMobile.isPortrait()&&state==='racing'&&mode!=='online') togglePause(true);
 });
-window.addEventListener('resize',updateOrientation);
-updateOrientation();
 document.addEventListener('visibilitychange',function(){
-  if(document.hidden&&state==='racing') togglePause(true);
+  clearAllInputs();
+  if(document.hidden&&state==='racing'&&mode!=='online') togglePause(true);
 });
 document.querySelectorAll('.tbtn').forEach(function(btn){
-  var k=btn.dataset.k;
-  function on(e){ e.preventDefault(); initAudio(); keys[k]=true; btn.classList.add('held'); }
-  function off(e){ e.preventDefault(); keys[k]=false; btn.classList.remove('held'); }
-  btn.addEventListener('pointerdown',on);
-  btn.addEventListener('pointerup',off);
-  btn.addEventListener('pointercancel',off);
-  btn.addEventListener('pointerleave',off);
+  btn.addEventListener('pointerdown',function(e){
+    if(e.button!==0||!drivingInputAllowed()||touchPointers.has(e.pointerId)) return;
+    e.preventDefault();
+    initAudio();
+    touchPointers.set(e.pointerId,btn);
+    btn.classList.add('held');
+    updateAction(btn.dataset.k);
+    try{ btn.setPointerCapture(e.pointerId); }catch(err){}
+  });
+  btn.addEventListener('lostpointercapture',function(e){ releaseTouch(e.pointerId); });
   btn.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+});
+['pointerup','pointercancel'].forEach(function(event){
+  window.addEventListener(event,function(e){ releaseTouch(e.pointerId); },true);
 });
 function cycleCam(){
   camMode=(camMode+1)%3;
@@ -2459,7 +2479,8 @@ function togglePause(force){
     if(isTouch) $('touch').classList.toggle('on',!open);
     return;
   }
-  if(state==='racing'||force===true&&state==='racing'){
+  if(state==='racing'){
+    clearAllInputs();
     state='paused';
     $('pauseInfo').textContent=(mode==='single'?'Free run':'Race')+' · '+(roadType==='snake'?'Winding road':'Straight run')+' · '+(P.dist/1000).toFixed(2)+' km · Score '+Math.floor(P.score).toLocaleString();
     $('pauseSheet').classList.add('open');
@@ -2562,14 +2583,6 @@ $('btnAgain').addEventListener('click',function(){
 });
 $('btnFinishMenu').addEventListener('click',function(){ if(mode==='online') destroyPeer(); quitToMenu(); });
 document.addEventListener('pointerdown',function(){ initAudio(); },{once:true});
-
-window.addEventListener('resize',function(){
-  camera.aspect=window.innerWidth/window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth,window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));
-});
-
 /* ---------------- Boot ---------------- */
 setPlayerCar();
 applyEnv('sunset');

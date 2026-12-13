@@ -9,7 +9,7 @@ function frame(now){
       var goAt=mode==='online'?onlineRace.goAt:null;
       var waiting=mode==='online'&&(goAt===null||onlineRace.awaitingAck&&now>=goAt);
       if(mode==='online') countdownT=waiting?ONLINE_COUNTDOWN/1000:(goAt-now)/1000;
-      else countdownT-=dt;
+      else if(!document.hidden&&!(window.ApexMobile&&window.ApexMobile.isPortrait())) countdownT-=dt;
       var n=mode==='online'?Math.ceil(countdownT):Math.ceil(countdownT-0.6);
       var cd=$('countdown');
       if(waiting){ cd.textContent='Ready…'; }
@@ -58,7 +58,7 @@ function frame(now){
       updateHUD();
     }
     if(state==='finished') updateRemote(dt,now);
-    if(toastTimer>0){ toastTimer-=dt; if(toastTimer<=0) $('toast').style.opacity='0'; }
+    if(toastTimer>0){ toastTimer-=dt; if(toastTimer<=0){ $('toast').style.opacity='0'; $('toast').classList.remove('active'); } }
     updateFlames(dt);
     updateSmoke(dt);
     updateVehicleHeadlights();

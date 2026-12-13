@@ -3,18 +3,35 @@ var renderer;
 try{
   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 }catch(e){ $('errbox').style.display='block'; $('errbox').textContent='WebGL is not available in this browser, so the 3D game cannot start.'; return; }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));
-renderer.setSize(window.innerWidth,window.innerHeight);
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.12;
-$('game').appendChild(renderer.domElement);
+var gameViewport=$('game');
+gameViewport.appendChild(renderer.domElement);
 
 var scene=new THREE.Scene();
 scene.fog=new THREE.Fog(0xe8906a,60,420);
-var camera=new THREE.PerspectiveCamera(62,window.innerWidth/window.innerHeight,0.1,900);
+var camera=new THREE.PerspectiveCamera(62,1,0.1,900);
+var renderWidth=0,renderHeight=0,renderDpr=0,resizeFrame=0;
+function resizeGame(){
+  resizeFrame=0;
+  var width=gameViewport.clientWidth,height=gameViewport.clientHeight;
+  var dpr=Math.min(window.devicePixelRatio||1,1.75);
+  if(!width||!height||(width===renderWidth&&height===renderHeight&&dpr===renderDpr)) return;
+  if(dpr!==renderDpr) renderer.setPixelRatio(dpr);
+  renderWidth=width; renderHeight=height; renderDpr=dpr;
+  camera.aspect=width/height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(width,height,false);
+}
+function queueGameResize(){
+  if(!resizeFrame) resizeFrame=requestAnimationFrame(resizeGame);
+}
+window.addEventListener('resize',queueGameResize);
+if(typeof ResizeObserver==='function') new ResizeObserver(queueGameResize).observe(gameViewport);
+resizeGame();
 camera.position.set(4.6,1.7,5.6);
 
 var hemi=new THREE.HemisphereLight(0xffd9b0,0x3a3230,0.85); scene.add(hemi);
