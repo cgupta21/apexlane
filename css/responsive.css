@@ -1,5 +1,5 @@
 #btnFullscreen{display:none}
-@media (hover:none) and (pointer:coarse), (max-height:520px) and (orientation:landscape){
+@media (hover:none) and (pointer:coarse){
   html,body{overflow-x:hidden;overscroll-behavior:none}
   #btnFullscreen{display:inline-flex;align-items:center;justify-content:center}
   .hud-top{padding:max(6px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left))}

@@ -86,10 +86,10 @@ node tests/multiplayer-regression.mjs
 node tests/tilt-regression.mjs
 ```
 
-With Playwright and a browser installed, run `node tests/mobile-regression.mjs`
+With Playwright and a browser installed (development-only; no dependencies are needed in this repository), run `node tests/mobile-regression.mjs`
 for mobile layout, touch input, and simulated motion tests. Set
 `APEXLANE_ENGINE=webkit` for WebKit or `APEXLANE_PLAYWRIGHT` to point to an existing
-Playwright installation's `index.mjs`. Browser emulation does not verify a phone's
+Playwright installation's `index.mjs` (for example, `APEXLANE_PLAYWRIGHT=/path/to/playwright-core/index.mjs node tests/mobile-regression.mjs`, or in PowerShell `$env:APEXLANE_PLAYWRIGHT="C:\path\to\playwright-core\index.mjs"; node tests/mobile-regression.mjs`). Browser emulation does not verify a phone's
 physical sensors or native permission prompt.
 
 ## Project Structure
