@@ -87,7 +87,7 @@
   </label>
   <p id="steeringStatus" role="status">Touch steering active.</p>
   <div class="steering-actions">
-    <button type="button" class="btn primary" id="steeringEnable" hidden>Enable tilt</button>
+    <button type="button" class="btn primary" id="steeringEnable" hidden>Enable Motion Sensors</button>
     <button type="button" class="btn" id="steeringCalibrate" disabled>Recalibrate</button>
   </div>
   <div id="steeringTuning" hidden>
@@ -111,6 +111,23 @@
       </label>
     </details>
   </div>
+  <details id="steeringDiagnostics" class="steering-diagnostics" open>
+    <summary>Live sensor diagnostics</summary>
+    <div id="tilt-indicator" role="meter" aria-label="Steering input" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0">
+      <span aria-hidden="true"></span>
+    </div>
+    <dl>
+      <dt>Permission</dt><dd id="tilt-info-permission">Checking</dd>
+      <dt>Availability</dt><dd id="tilt-info-availability">Checking</dd>
+      <dt>Event rate</dt><dd id="tilt-info-frequency">0 Hz</dd>
+      <dt>Raw angles</dt><dd id="tilt-info-raw">Waiting for orientation data</dd>
+      <dt>Screen</dt><dd id="tilt-info-screen">Checking</dd>
+      <dt>Calibration</dt><dd id="tilt-info-calibration">Waiting for neutral</dd>
+      <dt>Input</dt><dd id="tilt-info-input">0.00</dd>
+      <dt>Active mode</dt><dd id="tilt-info-mode">Touch</dd>
+      <dt>Fallback</dt><dd id="tilt-info-fallback">—</dd>
+    </dl>
+  </details>
 </section>
 </section></main>
 <button type="button" class="cinema-vehicle" data-go="garage" aria-label="Open garage"><span>SELECTED VEHICLE ↗</span><strong id="cinemaVehicleName">Apex GT</strong><small id="cinemaVehicleKind">Supercar</small></button>

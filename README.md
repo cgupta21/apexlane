@@ -54,9 +54,11 @@ In landscape, open **Settings → Mobile steering**.
 - **Gyroscope**: tilt the phone to steer. The arrows hide while calibrated motion input is available and return if it stops.
 - **Hybrid**: tilt to steer and hold either arrow to override tilt.
 
-If the browser asks, tap **Enable tilt** and grant motion access. Hold the phone in your normal playing position while it calibrates. Use **Recalibrate** after changing your grip, or **Recalibrate tilt** in the pause menu and then resume. Adjust **Sensitivity** or open **Advanced tilt settings** for the dead zone, smoothing and maximum steering. These settings are saved in this browser. Motion readings are used locally and are neither saved nor sent to other players.
+Select **Gyroscope** or **Hybrid**, then tap **Enable Motion Sensors** if the browser asks or the panel reports no events. Hold the phone in your normal playing position while it calibrates. Use **Recalibrate** after changing your grip, or **Recalibrate tilt** in the pause menu and then resume. Adjust **Sensitivity** or open **Advanced tilt settings** for the dead zone, smoothing and maximum steering. Preferences are saved in this browser. Motion readings stay on the device and are never saved or transmitted.
 
-Tilt needs a secure context (HTTPS or trusted localhost) and browser access to motion sensors. If access is unavailable or a reading is invalid or stale, Touch remains available. Some browsers send orientation readings only when the phone moves. A fresh usable reading restores tilt. Gas, brake, nitro and drift remain touch controls in all three modes.
+Open **Live sensor diagnostics** and tilt in both directions before starting. Check the event rates, source, screen angle, and the steering indicator. The game prefers orientation readings and can use a gravity reading from the motion API when orientation is missing, invalid or quiet. If both stop supplying usable data, the Touch arrows return.
+
+Use the HTTPS game page directly in your browser. If the panel reports no events on Android Chrome or Brave, check the site's motion sensor setting where available. In iPhone Safari, allow the motion request when prompted. If you previously denied it, review the site's permissions and retry from **Enable Motion Sensors**. Browser emulation cannot confirm that a particular phone supplies these events. Gas, brake, nitro and drift remain touch controls in all steering modes.
 
 ## Local Development
 

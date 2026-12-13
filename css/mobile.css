@@ -338,3 +338,38 @@ html[data-mobile] {
   font-weight: 650;
 }
 [data-mobile] #touch.gyro-only .tgroup:first-child { visibility: hidden; }
+
+#menu .steering-diagnostics { border-top: 1px solid #dfc07d44; margin-top: 4px; }
+#menu .steering-diagnostics summary { min-height: 36px; padding: 7px 0; cursor: pointer; font-size: 13px; font-weight: 700; }
+#menu .steering-diagnostics dl {
+  display: grid;
+  grid-template-columns: minmax(78px,auto) minmax(0,1fr);
+  gap: 2px 8px;
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+#menu .steering-diagnostics dt { color: #bcb6a7; }
+#menu .steering-diagnostics dd { margin: 0; overflow-wrap: anywhere; }
+#tilt-indicator {
+  position: relative;
+  height: 11px;
+  margin: 0 5px;
+  border-radius: 5px;
+  background: linear-gradient(90deg,#3b352c 49.5%,#c5b082 49.5%,#c5b082 50.5%,#3b352c 50.5%);
+}
+#tilt-indicator span {
+  position: absolute;
+  top: 1px;
+  left: var(--tilt-marker,50%);
+  width: 9px;
+  height: 9px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #dfc07d;
+  transition: left .09s linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  #tilt-indicator span { transition: none; }
+}

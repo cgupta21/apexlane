@@ -116,3 +116,32 @@ test('validates saved values and keeps Touch as the upgrade and corruption defau
   assert.equal(saved.mode,'hybrid'); assert.equal(saved.sensitivity,2);
   assert.equal(saved.deadZone,0); assert.equal(saved.smoothing,60); assert.equal(saved.limit,.74);
 });
+
+test('gravity fallback agrees with orientation for both landscapes and both accelerometer sign conventions',()=>{
+  const {gravityVector,gravityScreenTilt,motionPolarity}=context;
+  const b=20*Math.PI/180,g=-60*Math.PI/180;
+  const up={x:-Math.cos(b)*Math.sin(g)*9.80665,y:Math.sin(b)*9.80665,z:Math.cos(b)*Math.cos(g)*9.80665};
+  const ios={x:-up.x,y:-up.y,z:-up.z};
+  const linear={x:3,y:1,z:-2};
+  const android=gravityVector({x:up.x+linear.x,y:up.y+linear.y,z:up.z+linear.z},linear);
+  near(gravityScreenTilt(android,90,1),screenTilt(20,-60,90));
+  near(gravityScreenTilt(android,270,1),screenTilt(20,-60,270));
+  near(gravityScreenTilt(gravityVector(ios),90,-1),20);
+  near(gravityScreenTilt(gravityVector(ios),270,-1),-20);
+  assert.equal(motionPolarity(gravityVector(ios),{beta:20,gamma:-60},1),-1);
+  assert.equal(motionPolarity(android,{beta:20,gamma:-60},-1),1);
+  assert.equal(gravityVector({x:0,y:0,z:0}),null);
+  assert.equal(gravityVector({x:null,y:0,z:9.8}),null);
+  assert.equal(gravityVector({x:25,y:0,z:0}),null);
+});
+
+test('rejects delayed sensor timestamps while accepting fresh monotonic and legacy epoch readings',()=>{
+  const {tiltEventTime}=context;
+  const origin=1_760_000_000_000;
+  assert.equal(tiltEventTime(2200,2400,origin),2200);
+  assert.equal(tiltEventTime(origin+2300,2400,origin),2300);
+  assert.equal(tiltEventTime(1600,2400,origin),null);
+  assert.equal(tiltEventTime(origin+1600,2400,origin),null);
+  assert.equal(tiltEventTime(2500,2400,origin),null);
+  assert.equal(tiltEventTime(0,2400,origin),2400);
+});

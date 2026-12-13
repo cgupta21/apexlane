@@ -57,7 +57,7 @@ after(async () => {
   await new Promise(r => server.close(r));
 });
 
-async function usingPage(work, {portrait=false, desktop=false, reducedMotion='no-preference', mock, webgl=true}={}) {
+async function usingPage(work, {portrait=false, desktop=false, reducedMotion='no-preference', mock, mockOptions, webgl=true}={}) {
   const device = playwright.devices[engine === 'webkit' ? 'iPhone 13' : 'Pixel 7'];
   const viewport = portrait ? {width:320,height:568} : {width:568,height:320};
   const context = await browser.newContext({
@@ -68,7 +68,7 @@ async function usingPage(work, {portrait=false, desktop=false, reducedMotion='no
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    if (mock) await page.addInitScript(mock);
+    if (mock) await page.addInitScript(mock,mockOptions);
     if (!webgl) await page.route('**/libs/three.bundle.js',route=>route.fulfill({body:'',contentType:'text/javascript'}));
     await page.goto(url, {waitUntil:'domcontentloaded'});
     if (webgl) {
@@ -367,19 +367,33 @@ test('landscape rendering reports canvas load and animation cadence', async () =
   });
 });
 
-function mockSteeringSensors(){
+function mockSteeringSensors(options){
+  options=options||{};
   let angle=90, current=null, stream;
   const synthetic=window.DeviceOrientationEvent;
-  class MotionPermission {
-    static requestPermission(){
-      window.motionRequests++;
-      return window.motionChoice==='reject'?Promise.reject(new Error('Denied by the browser')):
-        Promise.resolve(window.motionChoice);
-    }
+  function request(type){
+    window.sensorRequests.push({type,gesture:navigator.userActivation?.isActive});
+    if(type==='orientation') window.motionRequests++;
+    return window.motionChoice==='reject'?Promise.reject(new Error('Denied by the browser')):
+      Promise.resolve(window.motionChoice);
+  }
+  class OrientationAPI {}
+  class MotionAPI {}
+  if(!options.browserManaged){
+    OrientationAPI.requestPermission=()=>request('orientation');
+    MotionAPI.requestPermission=()=>request('motion');
   }
   window.motionChoice='granted';
   window.motionRequests=0;
-  Object.defineProperty(window,'DeviceOrientationEvent',{value:MotionPermission,configurable:true});
+  window.sensorRequests=[];
+  if(options.browserManaged){
+    window.browserSensorAccess=options.browserSensorAccess||'granted';
+    Object.defineProperty(navigator,'permissions',{value:{
+      query:()=>Promise.resolve({state:window.browserSensorAccess}),
+    }});
+  }
+  Object.defineProperty(window,'DeviceOrientationEvent',{value:OrientationAPI,configurable:true});
+  Object.defineProperty(window,'DeviceMotionEvent',{value:MotionAPI,configurable:true});
   const mockOrientation=new EventTarget();
   Object.defineProperties(mockOrientation,{
     angle:{get:()=>angle},
@@ -409,16 +423,44 @@ function mockSteeringSensors(){
     if(!stream) stream=setInterval(()=>window.emitTilt(current),40);
   };
   window.stopTilt=()=>{ clearInterval(stream); stream=null; };
+  let gravityStream, currentGravity;
+  window.emitGravity=(beta,delay=0)=>{
+    let measured=null;
+    if(beta!==null){
+      const b=beta*Math.PI/180,g=-55*Math.PI/180;
+      const sign=options.ios?-1:1;
+      measured={x:sign*(-Math.cos(b)*Math.sin(g))*9.81,y:sign*Math.sin(b)*9.81,z:sign*Math.cos(b)*Math.cos(g)*9.81};
+    }
+    const event=new Event('devicemotion');
+    Object.defineProperties(event,{
+      accelerationIncludingGravity:{value:measured},
+      timeStamp:{value:performance.now()-delay},
+    });
+    window.dispatchEvent(event);
+  };
+  window.startGravity=beta=>{
+    currentGravity=beta; emitGravity(beta);
+    if(!gravityStream) gravityStream=setInterval(()=>emitGravity(currentGravity),40);
+  };
+  window.stopGravity=()=>{clearInterval(gravityStream);gravityStream=null;};
   const add=window.addEventListener.bind(window),remove=window.removeEventListener.bind(window);
-  const listeners=new Set();
-  window.motionListeners=()=>listeners.size;
+  const listeners={deviceorientation:new Map(),devicemotion:new Map()};
+  window.motionListeners=(type='deviceorientation')=>listeners[type].size;
   window.addEventListener=function(type,listener,...option){
-    if(type==='deviceorientation') listeners.add(listener);
-    return add(type,listener,...option);
+    const registered=listeners[type];
+    if(!registered) return add(type,listener,...option);
+    if(!registered.has(listener)){
+      // Headless Chromium can send a native all-null event. This mock
+      // deliberately drives the silent/null/intermittent cases itself.
+      registered.set(listener,event=>{if(!event.isTrusted) listener(event);});
+    }
+    return add(type,registered.get(listener),...option);
   };
   window.removeEventListener=function(type,listener,...option){
-    if(type==='deviceorientation') listeners.delete(listener);
-    return remove(type,listener,...option);
+    const registered=listeners[type];
+    const wrapped=registered?.get(listener)||listener;
+    registered?.delete(listener);
+    return remove(type,wrapped,...option);
   };
 }
 
@@ -533,4 +575,117 @@ test('Hybrid manual override preserves pedals, then releases cleanly across paus
     await page.locator('#btnResume').click();
     await page.waitForFunction(()=>window.motionListeners()===1);
   },{mock:mockSteeringSensors});
+});
+
+test('stationary calibration survives race start and same-angle fullscreen without a new reading',async()=>{
+  await usingPage(async page=>{
+    await openSteering(page);
+    await page.locator('#steeringMode').selectOption('gyro');
+    await page.locator('#steeringEnable').click();
+    await page.evaluate(()=>streamTilt(8));
+    await page.locator('#steeringStatus').filter({hasText:'Tilt ready'}).waitFor({state:'visible'});
+    if(engine==='chromium'){
+      await page.locator('#btnMenuFullscreen').tap();
+      await page.waitForFunction(()=>document.fullscreenElement===document.documentElement);
+      await page.locator('#btnMenuFullscreen').tap();
+      await page.waitForFunction(()=>!document.fullscreenElement);
+      await page.locator('#steeringStatus').filter({hasText:'Tilt ready'}).waitFor({state:'visible'});
+    }
+    const initial=await page.evaluate(()=>{
+      stopTilt();
+      mobileTest.race();
+      dispatchEvent(new Event('apexfullscreenchange'));
+      return mobileTest.inspect().state;
+    });
+    assert.equal(initial,'countdown');
+    await page.waitForFunction(()=>document.querySelector('#touch').classList.contains('gyro-only'),undefined,{timeout:1500});
+    assert.equal(await page.locator('[data-k="left"]').isVisible(),false);
+    assert.equal(await page.locator('[data-k="gas"]').isVisible(),true);
+    assert.equal(await page.evaluate(()=>motionListeners()),1);
+  },{mock:mockSteeringSensors});
+});
+
+test('browser-managed motion works without permission APIs, previews tilt, ignores delayed values, and recovers',async()=>{
+  await usingPage(async page=>{
+    await openSteering(page);
+    await page.locator('#steeringMode').selectOption('gyro');
+    await page.locator('#steeringEnable').click();
+    assert.equal(await page.evaluate(()=>motionRequests),0);
+    await page.waitForFunction(()=>motionListeners('devicemotion')===1);
+    await page.locator('#steeringStatus').filter({hasText:'No sensor events received'}).waitFor({state:'visible'});
+    await page.evaluate(()=>emitGravity(null));
+    await page.locator('#tilt-info-fallback').filter({hasText:'null or invalid'}).waitFor({state:'visible'});
+    await page.evaluate(()=>emitGravity(23,900));
+    await page.locator('#tilt-info-fallback').filter({hasText:'Delayed'}).waitFor({state:'visible'});
+    await page.evaluate(()=>startGravity(10));
+    await page.locator('#steeringStatus').filter({hasText:'Tilt ready · Motion gravity'}).waitFor({state:'visible'});
+    await page.locator('#tilt-info-permission').filter({hasText:/Browser-managed/}).waitFor({state:'visible',timeout:8000});
+    await page.locator('#tilt-info-frequency').filter({hasText:/[1-9]\d* Hz motion/}).waitFor({state:'visible',timeout:8000});
+    await page.locator('#tilt-info-screen').filter({hasText:/left \(90°\)/}).waitFor({state:'visible',timeout:8000});
+    await page.locator('#tilt-info-calibration').filter({hasText:/10\.0° neutral/}).waitFor({state:'visible',timeout:8000});
+    await page.evaluate(()=>startGravity(35));
+    await page.waitForFunction(()=>Number(document.querySelector('#tilt-indicator').getAttribute('aria-valuenow'))>.45);
+    assert.equal(await page.locator('#tilt-info-mode').textContent(),'Gyroscope');
+    await page.evaluate(()=>stopGravity());
+    await page.locator('#tilt-info-fallback').filter({hasText:'stale'}).waitFor({state:'visible'});
+    assert.equal(await page.locator('#tilt-info-mode').textContent(),'Touch');
+    await page.evaluate(()=>startGravity(10));
+    await page.locator('#steeringStatus').filter({hasText:'Tilt ready'}).waitFor({state:'visible'});
+    await page.evaluate(()=>motionAngle(270));
+    await page.evaluate(()=>startGravity(-10));
+    await page.locator('#tilt-info-screen').filter({hasText:'right (270°)'}).waitFor({state:'visible'});
+    await page.locator('#tilt-info-calibration').filter({hasText:'10.0° neutral'}).waitFor({state:'visible'});
+    await page.evaluate(()=>startGravity(-35));
+    await page.waitForFunction(()=>Number(document.querySelector('#tilt-indicator').getAttribute('aria-valuenow'))>.45);
+    await page.locator('#steeringMode').selectOption('touch');
+    assert.equal(await page.evaluate(()=>motionListeners('devicemotion')),0);
+  },{mock:mockSteeringSensors,mockOptions:{browserManaged:true,ios:engine==='webkit'}});
+});
+
+test('one gesture requests both sensor permissions and granted gravity backfills null and intermittent orientation',async()=>{
+  await usingPage(async page=>{
+    await openSteering(page);
+    await page.locator('#steeringMode').selectOption('hybrid');
+    assert.deepEqual(await page.evaluate(()=>sensorRequests),[]);
+    await page.locator('#steeringEnable').click();
+    assert.deepEqual(await page.evaluate(()=>sensorRequests.map(entry=>entry.type)),['orientation','motion']);
+    if(engine==='chromium') assert.deepEqual(await page.evaluate(()=>sensorRequests.map(entry=>entry.gesture)),[true,true]);
+    await page.evaluate(()=>{startGravity(8);streamTilt(8);});
+    await page.locator('#steeringStatus').filter({hasText:'Tilt ready · Orientation'}).waitFor({state:'visible'});
+    assert.match(await page.locator('#tilt-info-raw').textContent(),/β 8\.0°/);
+    await page.evaluate(()=>{stopTilt();emitTilt(null);});
+    await page.locator('#steeringStatus').filter({hasText:'Tilt ready · Motion gravity'}).waitFor({state:'visible'});
+    await page.evaluate(()=>mobileTest.race('single'));
+    await page.waitForFunction(()=>mobileTest.inspect().state==='racing');
+    await page.evaluate(()=>startGravity(34));
+    await page.waitForFunction(()=>mobileTest.inspect().steer>.35);
+    const left=page.locator('[data-k="left"]');
+    await left.dispatchEvent('pointerdown',{pointerId:81,pointerType:'touch',button:0});
+    await page.waitForFunction(()=>mobileTest.inspect().steer<-.5);
+    await left.dispatchEvent('pointerup',{pointerId:81,pointerType:'touch',button:0});
+    await page.waitForFunction(()=>mobileTest.inspect().steer>.35);
+    await page.evaluate(()=>{startGravity(8);streamTilt(8);});
+    await page.waitForFunction(()=>Math.abs(mobileTest.inspect().steer)<.05);
+    assert.equal(await page.evaluate(()=>motionListeners('devicemotion')),1);
+    assert.equal(await page.evaluate(()=>motionListeners()),1);
+  },{mock:mockSteeringSensors,mockOptions:{ios:engine==='webkit'}});
+});
+
+test('reported site sensor block is explicit and rechecking access enables the same selection',async()=>{
+  await usingPage(async page=>{
+    await openSteering(page);
+    await page.locator('#steeringMode').selectOption('gyro');
+    await page.locator('#tilt-info-permission').filter({hasText:'accelerometer denied'}).waitFor({state:'visible'});
+    await page.locator('#tilt-info-fallback').filter({hasText:'browser reports motion access blocked'}).waitFor({state:'visible'});
+    assert.equal(await page.locator('#tilt-info-mode').textContent(),'Touch');
+    await page.evaluate(()=>{window.browserSensorAccess='granted';});
+    await page.locator('#steeringEnable').click();
+    await page.locator('#tilt-info-permission').filter({hasText:'accelerometer granted'}).waitFor({state:'visible'});
+    await page.evaluate(()=>streamTilt(10));
+    await page.locator('#steeringStatus').filter({hasText:'Tilt ready · Orientation'}).waitFor({state:'visible'});
+    await page.evaluate(()=>streamTilt(33));
+    await page.waitForFunction(()=>Number(document.querySelector('#tilt-indicator').getAttribute('aria-valuenow'))>.35);
+    await page.locator('#tilt-info-fallback').scrollIntoViewIfNeeded();
+    await shot(page,'physical-gyro-diagnostics');
+  },{mock:mockSteeringSensors,mockOptions:{browserManaged:true,browserSensorAccess:'denied'}});
 });

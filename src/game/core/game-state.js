@@ -20,7 +20,9 @@ function ordinal(n){ return n+(n===1?'st':n===2?'nd':n===3?'rd':'th'); }
 
 function resetRace(newMode,shared){
   if(newMode==='online'&&!shared) return;
-  if(typeof clearAllInputs==='function') clearAllInputs();
+  /* Race reset clears held controls, but a stationary sensor may not emit
+     another event until you tilt. Keep the latest validated pose. */
+  if(typeof clearAllInputs==='function') clearAllInputs(true);
   mode=newMode;
   clearActors();
   P.dist=0; P.x=0; P.y=0; P.vy=0; P.airborne=false; P.airTime=0; P.pitch=0; P.roll=0; P.rollVel=0; P.suspY=0; P.suspVy=0; P.onRamp=null; P.speed=0; P.steer=0; P.steerAngle=0; P.heading=0; P.slip=0; P.angVel=0; P.kbX=0; P.impactTimer=0; P.nitro=NITRO_MODES[nitroMode].start;

@@ -37,8 +37,8 @@ function releaseTouch(pointer){
   btn.classList.toggle('held',Array.from(touchPointers.values()).includes(btn));
   updateAction(btn.dataset.k);
 }
-function clearAllInputs(){
-  if(typeof tiltSteering!=='undefined'&&tiltSteering) tiltSteering.clear();
+function clearAllInputs(keepMotion){
+  if(typeof tiltSteering!=='undefined'&&tiltSteering) tiltSteering.clear(keepMotion===true);
   activeKeys.clear();
   var pointers=Array.from(touchPointers);
   touchPointers.clear();
@@ -51,11 +51,14 @@ function clearAllInputs(){
 }
 window.addEventListener('blur',clearAllInputs);
 window.addEventListener('pagehide',clearAllInputs);
-window.addEventListener('apexfullscreenchange',clearAllInputs);
-window.addEventListener('orientationchange',clearAllInputs);
-if(screen.orientation&&screen.orientation.addEventListener) screen.orientation.addEventListener('change',clearAllInputs);
+/* Reset held controls immediately. The motion controller compares the
+   actual screen angle and discards readings only when their axes change. */
+function clearDisplayInputs(){ clearAllInputs(true); }
+window.addEventListener('apexfullscreenchange',clearDisplayInputs);
+window.addEventListener('orientationchange',clearDisplayInputs);
+if(screen.orientation&&screen.orientation.addEventListener) screen.orientation.addEventListener('change',clearDisplayInputs);
 window.addEventListener('apexorientationchange',function(){
-  clearAllInputs();
+  clearDisplayInputs();
   if(window.ApexMobile.isPortrait()&&state==='racing'&&mode!=='online') togglePause(true);
 });
 document.addEventListener('visibilitychange',function(){
