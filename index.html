@@ -76,7 +76,23 @@
       <div class="swatches" id="swatches" role="group" aria-label="Paint colour"></div>
       <button class="arrow" id="carNext" aria-label="Next car">›</button>
     </div></div>
-<div class="cinema-settings" hidden><div class="cinema-label">DRIVING CONTROLS</div><div class="controls-note"><b>W A S D / Arrows</b> drive &nbsp;·&nbsp; <b>Space / N</b> tap for nitro &nbsp;·&nbsp; <b>Shift</b> drift the turns &nbsp;·&nbsp; Hit the yellow ramps fast to jump &nbsp;·&nbsp; Draft rivals and grab blue canisters to refill &nbsp;·&nbsp; <b>C</b> camera &nbsp;·&nbsp; <b>P</b> pause</div><div class="controls-note mobile-controls-note">Hold <b>Gas</b> while steering. Tap <b>Nitro</b> to activate boost, use <b>Drift</b> in turns, or <b>Pause</b> for race options.</div><p>These race settings also apply to Play and Multiplayer. Change time of day using the selector above.</p></div>
+<div class="cinema-settings" hidden><div class="cinema-label">DRIVING CONTROLS</div><div class="controls-note"><b>W A S D / Arrows</b> drive &nbsp;·&nbsp; <b>Space / N</b> tap for nitro &nbsp;·&nbsp; <b>Shift</b> drift the turns &nbsp;·&nbsp; Hit the yellow ramps fast to jump &nbsp;·&nbsp; Draft rivals and grab blue canisters to refill &nbsp;·&nbsp; <b>C</b> camera &nbsp;·&nbsp; <b>P</b> pause</div><div class="controls-note mobile-controls-note">Hold <b>Gas</b> while steering. Tap <b>Nitro</b> to activate boost, use <b>Drift</b> in turns, or <b>Pause</b> for race options.</div><p>These race settings also apply to Play and Multiplayer. Change time of day using the selector above.</p>
+<details class="gfx-details" id="gfxSettings" style="margin-top:8px">
+  <summary class="cinema-label" style="cursor:pointer">GRAPHICS &amp; PERFORMANCE</summary>
+  <div class="options" style="margin-top:6px;padding-top:6px">
+    <div class="optgroup"><span>Quality</span><div class="seg" id="gfxQualPick" role="group" aria-label="Graphics quality">
+      <button type="button" data-gfxq="low">Low</button><button type="button" data-gfxq="medium">Medium</button><button type="button" data-gfxq="high">High</button><button type="button" data-gfxq="auto">Auto</button>
+    </div></div>
+    <div class="optgroup"><span>FPS Limit</span><div class="seg" id="gfxFpsPick" role="group" aria-label="Frame rate limit">
+      <button type="button" data-gfxfps="30">30</button><button type="button" data-gfxfps="60">60</button><button type="button" data-gfxfps="0">Unlimited</button>
+    </div></div>
+    <div class="optgroup"><span>FPS Counter</span><div class="seg" id="gfxShowFpsPick" role="group" aria-label="Show FPS counter">
+      <button type="button" data-gfxsfps="0">Off</button><button type="button" data-gfxsfps="1">On</button>
+    </div></div>
+  </div>
+  <div class="row" style="margin-top:8px"><button type="button" class="btn" id="btnResetGfx">Reset graphics</button></div>
+</details>
+</div>
 <section class="cinema-steering" aria-label="Mobile steering settings" hidden>
   <label class="steering-mode">Steering mode
     <select id="steeringMode" aria-describedby="steeringStatus">
@@ -144,6 +160,7 @@
     </div>
     <div class="plate" id="scorePlate"><div class="score" id="scoreNum">0</div><div class="sub" id="scoreSub">Score · 0.0 km</div></div>
   </div>
+  <div id="fpsCounter" hidden>0 FPS</div>
   <div id="progressWrap"><div id="progressTrack"><div id="progressFill"></div></div></div>
   <div class="race-messages">
     <div id="wrongway">Off road</div>

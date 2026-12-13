@@ -28,6 +28,7 @@ function updateWorld(dt,tNow){
   sunDisc.position.set(-115*Math.cos(heading)-620*Math.sin(heading),sunY,115*Math.sin(heading)-620*Math.cos(heading));
   sunDisc.lookAt(0,0,0);
   /* scenery modulo recycling, planted beside the centreline */
+  var maxScenery=typeof gfxRuntime!=='undefined'?gfxRuntime.sceneryDist:470;
   scenery.forEach(function(o){
     var cycle=o.userData.cycle;
     var rel=((o.userData.base-P.dist)%cycle+cycle)%cycle;
@@ -38,10 +39,34 @@ function updateWorld(dt,tNow){
     }else{
       o.position.z=24-rel;
     }
-    o.visible=rel<470;
+    o.visible=rel<maxScenery;
   });
-  /* guardrail posts along both shoulders */
-  var m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),one=new THREE.Vector3(1,1,1),pv=new THREE.Vector3();
+  /* guardrail posts + instanced street lights + instanced clouds */
+  var m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),one=new THREE.Vector3(1,1,1),pv=new THREE.Vector3(),scv=new THREE.Vector3();
+  for(var li=0;li<LAMP_COUNT;li++){
+    var ld=lampData[li], relL=((ld.base-P.dist)%940+940)%940;
+    if(relL>maxScenery){
+      scv.set(0,0,0); m.compose(pv.set(0,-50,0),q,scv);
+      lampPoles.setMatrixAt(li,m); lampArms.setMatrixAt(li,m); lampHeads.setMatrixAt(li,m);
+    }else{
+      var lpt=trackPoint(P.dist+relL-24,ld.side*(ROAD_HALF+2.1));
+      e.set(0,-lpt.phi,0); q.setFromEuler(e);
+      m.compose(pv.set(lpt.x,3.2,lpt.z),q,one); lampPoles.setMatrixAt(li,m);
+      var cosL=Math.cos(-lpt.phi),sinL=Math.sin(-lpt.phi);
+      var ax=-ld.side*1.15, hx=-ld.side*2.25;
+      m.compose(pv.set(lpt.x+ax*cosL,6.35,lpt.z-ax*sinL),q,one); lampArms.setMatrixAt(li,m);
+      m.compose(pv.set(lpt.x+hx*cosL,6.28,lpt.z-hx*sinL),q,one); lampHeads.setMatrixAt(li,m);
+    }
+  }
+  lampPoles.instanceMatrix.needsUpdate=true; lampArms.instanceMatrix.needsUpdate=true; lampHeads.instanceMatrix.needsUpdate=true;
+  q.identity();
+  for(var ci=0;ci<CLOUD_PUFFS;ci++){
+    var cd=cloudData[ci], relC=((cd.base-P.dist)%1500+1500)%1500;
+    if(relC>maxScenery+120){ scv.set(0,0,0); m.compose(pv.set(0,-50,0),q,scv); }
+    else{ scv.set(cd.r,cd.r*0.38,cd.r); m.compose(pv.set(cd.x,cd.y,24-relC+cd.zOff),q,scv); }
+    cloudMesh.setMatrixAt(ci,m);
+  }
+  cloudMesh.instanceMatrix.needsUpdate=true;
   for(var k=0;k<120;k++){
     var side=k%2?1:-1, idx=Math.floor(k/2);
     var rel2=((idx*9.5-P.dist)%570+570)%570;
@@ -112,9 +137,9 @@ var flames=[];
   }
 })();
 function spawnFlames(){
-  var spec=CARS[selCar];
+  var spec=CARS[selCar], pScale=typeof gfxRuntime!=='undefined'?gfxRuntime.particleScale:1;
   flames.forEach(function(sp){
-    if(sp.userData.life<=0&&Math.random()<0.6){
+    if(sp.userData.life<=0&&Math.random()<0.6*pScale){
       sp.userData.life=rand(0.14,0.3);
       sp.position.set(P.x+(Math.random()<0.5?-1:1)*(spec.w/2-0.32)+rand(-0.05,0.05),0.3+P.y,spec.l/2+0.25);
       var fs=P.stage2?0.85:0.55;
@@ -137,9 +162,9 @@ var smoke=[];
   }
 })();
 function spawnSmoke(){
-  var spec=CARS[selCar];
+  var spec=CARS[selCar], pScale=typeof gfxRuntime!=='undefined'?gfxRuntime.particleScale:1;
   smoke.forEach(function(sp){
-    if(sp.userData.life<=0&&Math.random()<0.55){
+    if(sp.userData.life<=0&&Math.random()<0.55*pScale){
       sp.userData.life=rand(0.45,0.85);
       sp.userData.maxLife=sp.userData.life;
       sp.position.set(P.x+(Math.random()<0.5?-1:1)*(spec.w/2-0.18)+rand(-0.08,0.08),0.32+P.y,spec.l/2-0.75);

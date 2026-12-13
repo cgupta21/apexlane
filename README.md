@@ -22,6 +22,9 @@
 - **Road Types & Environments**:
   - **Roads**: Straight Run (flat-out expressway) and Winding Road (serpentine S-curves).
   - **Environments**: Sunset, Day, and Night (with dynamic headlights).
+- **Graphics & Performance Settings**:
+  - **Quality Presets**: Low, Medium, High, and Auto (adaptive resolution/shadows/scenery/particles with hysteresis; Auto default on mobile, High default on desktop).
+  - **FPS Limit & Counter**: Configurable 30 / 60 / Unlimited render cap (independent of fixed-step 120 Hz physics) and optional live FPS counter.
 
 ## Physics & Handling
 

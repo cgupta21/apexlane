@@ -9,20 +9,24 @@ function addScenery(obj,base,cycle,follow){
 
 var trunkMat=new THREE.MeshStandardMaterial({color:0x4a3626,roughness:1});
 var leafMats=[0x39543a,0x46683e,0x2f4a34,0x5a6e35].map(function(c){return new THREE.MeshStandardMaterial({color:c,roughness:1});});
+var trunkGeo=new THREE.CylinderGeometry(0.16,0.24,1.8,7);
+var pineConeGeos=[0,1,2].map(function(i){return new THREE.ConeGeometry(1.5-i*0.36,2.1,8);});
+var blobGeo1=new THREE.IcosahedronGeometry(1.55,1);
+var blobGeo2=new THREE.IcosahedronGeometry(1.0,1);
 function makeTree(){
   var g=new THREE.Group();
-  var trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.24,1.8,7),trunkMat);
+  var trunk=new THREE.Mesh(trunkGeo,trunkMat);
   trunk.position.y=0.9; g.add(trunk);
   var lm=pick(leafMats);
   if(Math.random()<0.5){ /* pine */
     for(var i=0;i<3;i++){
-      var cone=new THREE.Mesh(new THREE.ConeGeometry(1.5-i*0.36,2.1,8),lm);
+      var cone=new THREE.Mesh(pineConeGeos[i],lm);
       cone.position.y=2.2+i*1.15; g.add(cone);
     }
   }else{
-    var blob=new THREE.Mesh(new THREE.IcosahedronGeometry(1.55,1),lm);
+    var blob=new THREE.Mesh(blobGeo1,lm);
     blob.position.y=3.1; blob.scale.y=1.15; g.add(blob);
-    var blob2=new THREE.Mesh(new THREE.IcosahedronGeometry(1.0,1),lm);
+    var blob2=new THREE.Mesh(blobGeo2,lm);
     blob2.position.set(0.9,2.4,0.3); g.add(blob2);
   }
   return g;
@@ -47,25 +51,22 @@ for(i=0;i<14;i++){
   m.rotation.y=Math.random()*3;
   mountGroup.add(m);
 }
-/* street lights */
+/* street lights (instanced) */
 var lampHeadMat=new THREE.MeshStandardMaterial({color:0xd8d8d8,roughness:0.4,metalness:0.4,emissive:0x000000});
 var poleMat=new THREE.MeshStandardMaterial({color:0x3c4046,roughness:0.5,metalness:0.6});
-function makeLamp(side){
-  var g=new THREE.Group();
-  var pole=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.12,6.4,8),poleMat);
-  pole.position.y=3.2; pole.castShadow=true; g.add(pole);
-  var arm=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.1,0.1),poleMat);
-  arm.position.set(-side*1.15,6.35,0); g.add(arm);
-  var head=new THREE.Mesh(new THREE.BoxGeometry(0.85,0.12,0.34),lampHeadMat);
-  head.position.set(-side*2.25,6.28,0); g.add(head);
-  g.position.x=side*(ROAD_HALF+2.1);
-  return g;
-}
-for(i=0;i<20;i++){ addScenery(makeLamp(i%2?1:-1),i*47,940); }
+var LAMP_COUNT=20;
+var lampPoles=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09,0.12,6.4,8),poleMat,LAMP_COUNT);
+var lampArms=new THREE.InstancedMesh(new THREE.BoxGeometry(2.4,0.1,0.1),poleMat,LAMP_COUNT);
+var lampHeads=new THREE.InstancedMesh(new THREE.BoxGeometry(0.85,0.12,0.34),lampHeadMat,LAMP_COUNT);
+[lampPoles,lampArms,lampHeads].forEach(function(im){ im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled=false; scene.add(im); });
+var lampData=[];
+for(i=0;i<LAMP_COUNT;i++){ lampData.push({side:i%2?1:-1,base:i*47}); }
 /* road signs */
+var signPoleGeo=new THREE.CylinderGeometry(0.07,0.07,3.4,8);
+var signBoardGeo=new THREE.BoxGeometry(2.6,1.3,0.08);
 function makeSign(){
   var g=new THREE.Group();
-  var pole=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,3.4,8),poleMat);
+  var pole=new THREE.Mesh(signPoleGeo,poleMat);
   pole.position.y=1.7; g.add(pole);
   var c=document.createElement('canvas'); c.width=256; c.height=128;
   var x=c.getContext('2d');
@@ -75,24 +76,24 @@ function makeSign(){
   x.fillText(pick(['HIGHWAY X','NITRO CITY','EXPRESSWAY','COAST RD']),128,56);
   x.font='bold 28px Archivo, sans-serif'; x.fillText(pick(['12 km','EXIT 4','40 km','7 km']),128,98);
   var tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace;
-  var board=new THREE.Mesh(new THREE.BoxGeometry(2.6,1.3,0.08),
+  var board=new THREE.Mesh(signBoardGeo,
     [poleMat,poleMat,poleMat,poleMat,new THREE.MeshStandardMaterial({map:tex,roughness:0.6}),poleMat]);
   board.position.y=3.6; board.castShadow=true; g.add(board);
   g.position.x=ROAD_HALF+3.4;
   return g;
 }
 for(i=0;i<7;i++){ addScenery(makeSign(),i*150+70,1050); }
-/* clouds */
+/* clouds (instanced) */
 var cloudMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.5,fog:false});
+var CLOUD_PUFFS=30;
+var cloudMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),cloudMat,CLOUD_PUFFS);
+cloudMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cloudMesh.frustumCulled=false; scene.add(cloudMesh);
+var cloudData=[];
 for(i=0;i<10;i++){
-  var cl=new THREE.Group();
+  var cx=rand(-320,320), cy=rand(70,130), cbase=i*150;
   for(var j=0;j<3;j++){
-    var puff=new THREE.Mesh(new THREE.SphereGeometry(rand(7,15),10,8),cloudMat);
-    puff.position.set(j*rand(7,12)-16,rand(-2,2),rand(-4,4));
-    puff.scale.y=0.38; cl.add(puff);
+    cloudData.push({base:cbase,x:cx+j*rand(7,12)-16,y:cy+rand(-2,2),zOff:rand(-4,4),r:rand(7,15)});
   }
-  cl.position.set(rand(-320,320),rand(70,130),0);
-  addScenery(cl,i*150,1500,false);
 }
 
 /* Turn chevron boards: planted on the outside of every snake turn,

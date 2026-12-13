@@ -305,6 +305,11 @@ html[data-mobile] {
   font-size: 12px;
 }
 [data-mobile] #menu .cinema-steering { grid-column: 1 / -1; min-width: 0; }
+[data-mobile] #menu .cinema-settings > p,
+[data-mobile] #menu[data-view="settings"] .optnote { display: none; }
+[data-mobile] #menu .cinema-settings .controls-note.mobile-controls-note { font-size: 11px; line-height: 1.25; margin: 2px 0; }
+[data-mobile] #menu .gfx-details { margin-top: 2px !important; }
+[data-mobile] #menu .gfx-details summary { font-size: 10px; line-height: 1.2; }
 #menu .steering-mode { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; }
 #menu .steering-mode select {
   min-height: 44px;

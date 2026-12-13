@@ -38,3 +38,4 @@
 #wrongway{position:absolute;top:16%;left:50%;transform:translateX(-50%);color:#F4F4F5;background:#b00020;font-weight:900;font-size:20px;padding:4px 14px;display:none}
 #jumpTag{position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 92px);left:50%;transform:translateX(-50%);background:#00E5FF;color:#101018;font-weight:900;font-size:15px;padding:5px 14px;display:none;white-space:nowrap}
 #turnTag{position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 126px);left:50%;transform:translateX(-50%);background:#101018;color:#A855F7;border:1px solid #A855F7;font-weight:900;font-size:15px;padding:5px 14px;display:none;white-space:nowrap}
+#fpsCounter{position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 64px);right:14px;background:rgba(16,16,24,.82);border:1px solid rgba(0,229,255,.32);color:#00E5FF;font-size:11px;font-weight:800;padding:3px 8px;border-radius:4px;font-variant-numeric:tabular-nums;z-index:9}

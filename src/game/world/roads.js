@@ -67,7 +67,7 @@ function updateTrackGeometry(){
     uv.setXY(k*2,0,v); uv.setXY(k*2+1,1,v);
   }
   pos.needsUpdate=true; uv.needsUpdate=true;
-  road.geometry.computeVertexNormals();
+  if(roadType==='snake') road.geometry.computeVertexNormals();
   railBars.forEach(function(bar){
     var rp=bar.mesh.geometry.attributes.position;
     for(var j=0;j<=RAIL_SEG;j++){
@@ -77,7 +77,7 @@ function updateTrackGeometry(){
       rp.setXYZ(j*2+1,pt.x,bar.y+0.08,pt.z);
     }
     rp.needsUpdate=true;
-    bar.mesh.geometry.computeVertexNormals();
+    if(roadType==='snake') bar.mesh.geometry.computeVertexNormals();
   });
 }
 var postGeo=new THREE.BoxGeometry(0.14,0.78,0.14);

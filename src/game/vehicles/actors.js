@@ -21,8 +21,9 @@ function updateVehicleHeadlights(){
     _cands.push({mesh:remote.mesh,dist:remote.dist});
   }
   _cands.sort(function(a,b){ return a.dist-b.dist; });
+  var poolMax=typeof gfxRuntime!=='undefined'?gfxRuntime.headlightPool:POOL_SIZE;
   for(var k=0;k<POOL_SIZE;k++){
-    var vh=headLightPool[k]; var c=_cands[k];
+    var vh=headLightPool[k]; var c=k<poolMax?_cands[k]:null;
     if(c){
       var m=c.mesh; var yaw=m.rotation.y||0;
       _v3.set(-Math.sin(yaw),0,-Math.cos(yaw));
@@ -37,8 +38,24 @@ function updateVehicleHeadlights(){
   }
 }
 
+function disposeObject(obj){
+  if(!obj||typeof obj.traverse!=='function') return;
+  var sharedMats=typeof glassMat!=='undefined'?[glassMat,tyreMat,rimMat,darkMat,headMat,tailMat]:[];
+  obj.traverse(function(n){
+    if(n.geometry) n.geometry.dispose();
+    if(n.material){
+      var mats=Array.isArray(n.material)?n.material:[n.material];
+      mats.forEach(function(mt){
+        if(mt&&!sharedMats.includes(mt)){
+          if(mt.map) mt.map.dispose();
+          mt.dispose();
+        }
+      });
+    }
+  });
+}
 function setPlayerCar(){
-  if(playerCar){ scene.remove(playerCar); }
+  if(playerCar){ scene.remove(playerCar); disposeObject(playerCar); }
   playerCar=buildCar(CARS[selCar],CARS[selCar].colors[selColor]);
   scene.add(playerCar);
   updateGarageUI();
@@ -78,11 +95,11 @@ var RAMP_PATTERN=[
  {entry:2680,x:0,kind:'wide'}
 ];
 function clearActors(){
-  bots.forEach(function(b){ scene.remove(b.mesh); }); bots=[];
-  traffic.forEach(function(t){ scene.remove(t.mesh); }); traffic=[];
-  pickups.forEach(function(p){ scene.remove(p.mesh); }); pickups=[];
-  ramps.forEach(function(r){ scene.remove(r.mesh); }); ramps=[];
-  if(remote.mesh){ scene.remove(remote.mesh); remote.mesh=null; }
+  bots.forEach(function(b){ scene.remove(b.mesh); disposeObject(b.mesh); }); bots=[];
+  traffic.forEach(function(t){ scene.remove(t.mesh); disposeObject(t.mesh); }); traffic=[];
+  pickups.forEach(function(p){ scene.remove(p.mesh); disposeObject(p.mesh); }); pickups=[];
+  ramps.forEach(function(r){ scene.remove(r.mesh); disposeObject(r.mesh); }); ramps=[];
+  if(remote.mesh){ scene.remove(remote.mesh); disposeObject(remote.mesh); remote.mesh=null; }
 }
 /* Only spawn-time randomness is shared online. The AI still reacts
    to each client's live physics after GO. */

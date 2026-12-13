@@ -45,6 +45,26 @@ document.querySelectorAll('#nitroPick button').forEach(function(b){
     refreshOptNote(); initAudio(); whoosh(nitroMode==='overdrive');
   });
 });
+function refreshGfxUI(){
+  document.querySelectorAll('#gfxQualPick button').forEach(function(x){ x.classList.toggle('on',x.dataset.gfxq===gfxSettings.quality); });
+  document.querySelectorAll('#gfxFpsPick button').forEach(function(x){ x.classList.toggle('on',+x.dataset.gfxfps===gfxSettings.fpsLimit); });
+  document.querySelectorAll('#gfxShowFpsPick button').forEach(function(x){ x.classList.toggle('on',(+x.dataset.gfxsfps===1)===gfxSettings.showFps); });
+}
+document.querySelectorAll('#gfxQualPick button').forEach(function(b){
+  b.addEventListener('click',function(){ setGfxQuality(b.dataset.gfxq); refreshGfxUI(); blip(620,0.06); });
+});
+document.querySelectorAll('#gfxFpsPick button').forEach(function(b){
+  b.addEventListener('click',function(){ gfxSettings.fpsLimit=+b.dataset.gfxfps; saveGfxSettings(); refreshGfxUI(); blip(620,0.06); });
+});
+document.querySelectorAll('#gfxShowFpsPick button').forEach(function(b){
+  b.addEventListener('click',function(){
+    gfxSettings.showFps=+b.dataset.gfxsfps===1; saveGfxSettings();
+    var fc=$('fpsCounter'); if(fc) fc.hidden=!gfxSettings.showFps;
+    refreshGfxUI(); blip(620,0.06);
+  });
+});
+if($('btnResetGfx')) $('btnResetGfx').addEventListener('click',function(){ resetGfxSettings(); refreshGfxUI(); blip(540,0.08); });
+refreshGfxUI();
 function startMode(m){ if(peer) destroyPeer(); initAudio(); blip(720,0.1,'triangle',0.1); resetRace(m); }
 $('btnSingle').addEventListener('click',function(){ startMode('single'); });
 $('btnBots').addEventListener('click',function(){ startMode('bots'); });

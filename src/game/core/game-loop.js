@@ -1,5 +1,5 @@
 /* ---------------- Main loop (fixed-step physics) ---------------- */
-var lastT=performance.now(),acc=0;
+var lastT=performance.now(),lastRenderT=lastT,acc=0,fpsFrames=0,fpsTimer=lastT;
 var STEP=1/120;
 function frame(now){
   requestAnimationFrame(frame);
@@ -62,15 +62,29 @@ function frame(now){
     if(toastTimer>0){ toastTimer-=dt; if(toastTimer<=0){ $('toast').style.opacity='0'; $('toast').classList.remove('active'); } }
     updateFlames(dt);
     updateSmoke(dt);
-    updateVehicleHeadlights();
-    updateWorld(dt,now);
+    var minRenderInterval=(typeof gfxSettings!=='undefined'&&gfxSettings.fpsLimit>0)?(1000/gfxSettings.fpsLimit)-1.5:0;
+    if(minRenderInterval<=0||now-lastRenderT>=minRenderInterval){
+      var renderDt=now-lastRenderT;
+      lastRenderT=now;
+      updateVehicleHeadlights();
+      updateWorld(dt,now);
+      renderer.render(scene,camera);
+      if(typeof sampleAutoGfx==='function') sampleAutoGfx(renderDt,now);
+      fpsFrames++;
+      if(now-fpsTimer>=500){
+        if(typeof gfxSettings!=='undefined'&&gfxSettings.showFps){
+          var fc=$('fpsCounter');
+          if(fc){ fc.hidden=false; fc.textContent=Math.round(fpsFrames*1000/(now-fpsTimer))+' FPS · '+gfxActiveTier.toUpperCase(); }
+        }
+        fpsFrames=0; fpsTimer=now;
+      }
+    }
     /* engine sound follows speed */
     if(engineGain&&audioCtx){
       var target=(state==='racing'&&!muted)?0.028+clamp(P.speed/90,0,1)*0.05:0;
       engineGain.gain.value=lerp(engineGain.gain.value,target,0.12);
       engineOsc.frequency.value=55+P.speed*2.6+(keys.gas?14:0)+(P.boosting?36:0);
     }
-    renderer.render(scene,camera);
   }catch(err){
     var b=$('errbox'); b.style.display='block';
     b.textContent='The game hit a problem: '+err.message+'. Reloading usually fixes it.';
