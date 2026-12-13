@@ -5,23 +5,45 @@ function frame(now){
   requestAnimationFrame(frame);
   try{
     var dt=Math.min((now-lastT)/1000,0.1); lastT=now;
+    if(typeof updateGamepad==='function') updateGamepad(now);
     if(typeof tiltSteering!=='undefined'&&tiltSteering) tiltSteering.update(performance.now());
+    if(state==='intro'){
+      if(!document.hidden&&!(window.ApexMobile&&window.ApexMobile.isPortrait())) introT-=dt;
+      P.speed=0;
+      bots.forEach(placeActor); traffic.forEach(placeActor);
+      pickups.forEach(function(p){
+        var cpt=trackPoint(p.dist,p.x);
+        p.mesh.position.set(cpt.x,0,cpt.z);
+        p.mesh.visible=Math.abs(p.dist-P.dist)<430;
+      });
+      if(introT<=0) beginCountdown(false);
+    }
     if(state==='countdown'){
       var goAt=mode==='online'?onlineRace.goAt:null;
       var waiting=mode==='online'&&(goAt===null||onlineRace.awaitingAck&&now>=goAt);
       if(mode==='online') countdownT=waiting?ONLINE_COUNTDOWN/1000:(goAt-now)/1000;
       else if(!document.hidden&&!(window.ApexMobile&&window.ApexMobile.isPortrait())) countdownT-=dt;
+      if(mode==='online'&&!introSkipped&&!waiting&&countdownT<=1.2){
+        introSkipped=true;
+        if($('introOverlay')) $('introOverlay').hidden=true;
+        $('hud').classList.remove('intro-active');
+      }
       var n=mode==='online'?Math.ceil(countdownT):Math.ceil(countdownT-0.6);
       var cd=$('countdown');
-      if(waiting){ cd.textContent='Ready…'; }
-      else if(n>0){ cd.textContent=Math.min(3,n); }
-      else if(mode!=='online'&&countdownT>0){ cd.textContent='GO'; cd.style.color='#7ee08a'; }
+      if(waiting){ cd.textContent='Ready…'; cd.classList.remove('go'); }
+      else if(n>0){ cd.textContent=Math.min(3,n); cd.classList.remove('go'); }
+      else if(mode!=='online'&&countdownT>0){ cd.textContent='GO'; cd.classList.add('go'); }
       else{
-        cd.textContent='GO'; cd.style.color='#7ee08a';
+        cd.textContent='GO'; cd.classList.add('go');
         if(mode==='online') dt=Math.min(dt,Math.max(0,-countdownT));
-        else{ cd.style.display='none'; cd.style.color='#fff'; }
+        else{ cd.style.display='none'; cd.classList.remove('go'); }
+        if(!introSkipped){ introSkipped=true; if($('introOverlay')) $('introOverlay').hidden=true; $('hud').classList.remove('intro-active'); }
         state='racing'; blip(1046,0.3,'triangle',0.16);
         toast(roadType==='snake'?'Winding road: drift the turns, mind the rail':(mode==='single'?'Free run: grab canisters, burn nitro':DIFFS[difficulty].label+' rivals will not wait for you'),2.2);
+      }
+      if(cd.textContent!==frame._lastCdText){
+        frame._lastCdText=cd.textContent;
+        cd.classList.remove('pop'); void cd.offsetWidth; cd.classList.add('pop');
       }
       if(!waiting&&n!==frame._lastN&&n>=1&&n<=3){ frame._lastN=n; blip(440,0.14,'square',0.08); }
       /* revving allowed, no movement */
@@ -41,6 +63,7 @@ function frame(now){
       var guard=0;
       while(acc>=STEP&&guard<14){
         raceTime+=STEP;
+        if(typeof profileStepDriving==='function') profileStepDriving(STEP);
         updatePlayer(STEP);
         if(mode!=='online'||isHost) updateBots(STEP);
         updateTraffic(STEP);
@@ -63,8 +86,17 @@ function frame(now){
       }
       updateHUD();
     }
-    if(state==='finished') updateRemote(dt,now);
+    if(state==='finished'){
+      updateRemote(dt,now);
+      if(finishCamT>0){
+        if(!document.hidden&&!(window.ApexMobile&&window.ApexMobile.isPortrait())) finishCamT-=dt;
+        P.dist+=P.speed*dt*0.35;
+        bots.forEach(placeActor); traffic.forEach(placeActor);
+        if(finishCamT<=0) openFinishSheet();
+      }
+    }
     if(toastTimer>0){ toastTimer-=dt; if(toastTimer<=0){ $('toast').style.opacity='0'; $('toast').classList.remove('active'); } }
+    if(typeof stepAchievementBanner==='function') stepAchievementBanner(dt);
     updateFlames(dt);
     updateSmoke(dt);
     var minRenderInterval=(typeof gfxSettings!=='undefined'&&gfxSettings.fpsLimit>0)?(1000/gfxSettings.fpsLimit)-1.5:0;
@@ -72,6 +104,7 @@ function frame(now){
       var renderDt=now-lastRenderT;
       lastRenderT=now;
       updateVehicleHeadlights();
+      if(typeof stepWeather==='function') stepWeather(dt);
       updateWorld(dt,now);
       renderer.render(scene,camera);
       if(typeof sampleAutoGfx==='function') sampleAutoGfx(renderDt,now);

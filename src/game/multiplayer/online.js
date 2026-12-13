@@ -33,7 +33,8 @@ function sendNet(obj){
   try{ conn.send(obj); }catch(e){}
 }
 function myHello(){
-  return {t:'hello',name:playerName(),carIdx:selCar,color:CARS[selCar].colors[selColor]};
+  var custom=typeof getCarCustom==='function'?getCarCustom(CARS[selCar]):null;
+  return {t:'hello',name:playerName(),carIdx:selCar,color:CARS[selCar].colors[selColor],custom:custom};
 }
 function validDriver(d){
   return !!d&&Number.isInteger(d.carIdx)&&!!CARS[d.carIdx]&&CARS[d.carIdx].colors.includes(d.color);
@@ -65,7 +66,7 @@ function validOffer(d){
 function resetRemoteRace(slot){
   Object.assign(remote,{dist:slot.dist,txDist:slot.dist,x:slot.x,tx:slot.x,y:0,ty:0,
     pitch:0,tPitch:0,roll:0,tRoll:0,leanY:0,tYaw:0,steerAngle:0,tSteer:0,
-    vx:0,speed:0,boosting:false,airborne:false,finished:false,finishTime:0});
+    vx:0,speed:0,boosting:false,airborne:false,finished:false,finishTime:0,dmg:makeDamageState()});
 }
 function prepareOnlineRace(offer){
   if(onlineRace) clearTimeout(onlineRace.timeout);
@@ -77,12 +78,14 @@ function prepareOnlineRace(offer){
   var localDriver=isHost?offer.host:offer.guest;
   var friend=isHost?offer.guest:offer.host;
   remote.carIdx=friend.carIdx; remote.color=friend.color;
+  remote.custom=typeof normalizeCustom==='function'?normalizeCustom(CARS[friend.carIdx],friend.custom):null;
   var color=CARS[localDriver.carIdx].colors.indexOf(localDriver.color);
   if(selCar!==localDriver.carIdx||selColor!==color){
     selCar=localDriver.carIdx; selColor=color; setPlayerCar();
   }
   difficulty=offer.difficulty; nitroMode=offer.nitro;
   if(offer.track&&typeof setTrack==='function') setTrack(offer.track,true);
+  if(offer.weather&&typeof setWeatherMode==='function') setWeatherMode(offer.weather);
   setRoadType(offer.road);
   ['diff','nitro'].forEach(function(option){
     document.querySelectorAll('#'+option+'Pick button').forEach(function(button){
@@ -106,7 +109,9 @@ function startOnlineRace(){
   if(onlineRace&&state==='countdown') return false;
   var values=crypto.getRandomValues(new Uint32Array(3));
   var offer={t:'start',round:round+1,id:values[0].toString(36)+'-'+values[1].toString(36)+'-'+(round+1),
-    seed:values[2],track:trackId,road:roadType,difficulty:difficulty,nitro:nitroMode,host:myHello(),guest:remoteHello};
+    seed:values[2],track:trackId,road:roadType,difficulty:difficulty,nitro:nitroMode,
+    weather:typeof weatherMode!=='undefined'?weatherMode:'clear',weatherSeed:(values[2]^0x517cc1b7)>>>0,
+    host:myHello(),guest:remoteHello};
   prepareOnlineRace(offer);
   offer.sentAt=performance.now();
   sendNet(offer);
@@ -199,7 +204,7 @@ function receivePosition(d,now){
 function handleOnlineData(d){
   if(!d||typeof d!=='object') return;
   if(d.t==='hello'&&validDriver(d)&&!remoteHello){
-    remoteHello={carIdx:d.carIdx,color:d.color};
+    remoteHello={carIdx:d.carIdx,color:d.color,custom:typeof normalizeCustom==='function'?normalizeCustom(CARS[d.carIdx],d.custom):null};
     remote.name=(typeof d.name==='string'&&d.name.trim()||'Friend').slice(0,14);
     onlineStatus(isHost?'Both drivers ready. Start when ready.':'Ready. Waiting for the host.','ok');
     updateLobby();
@@ -276,11 +281,13 @@ function destroyPeer(){
 function watchSignaling(p){
   p.on('disconnected',function(){
     if(peer!==p||p.destroyed) return;
+    if(typeof isNetworkAvailable==='function'&&!isNetworkAvailable()) return;
     try{ p.reconnect(); }catch(e){}
   });
 }
 function hostRoom(retries){
   initAudio();
+  if(typeof isNetworkAvailable==='function'&&!isNetworkAvailable()){ onlineStatus('You are offline. Connect to the internet to create a multiplayer room.','err'); return; }
   if(typeof Peer==='undefined'){ onlineStatus('Online play could not load. You can still race bots.','err'); return; }
   destroyPeer(); isHost=true; roomCodeStr=makeCode();
   onlineStatus('Creating room…');
@@ -288,6 +295,7 @@ function hostRoom(retries){
   watchSignaling(p);
   p.on('open',function(){
     if(peer!==p) return;
+    if(typeof pwaState!=='undefined'){ pwaState.netFailed=false; if(typeof updateOnlineAvailabilityUI==='function') updateOnlineAvailabilityUI(); }
     showLobby(roomCodeStr);
     if(!conn) onlineStatus('Room ready. Share the code with your friend.','ok');
   });
@@ -295,11 +303,13 @@ function hostRoom(retries){
   p.on('error',function(err){
     if(peer!==p) return;
     if(err&&err.type==='unavailable-id'&&(retries||0)<3){ hostRoom((retries||0)+1); return; }
+    if(err&&(err.type==='network'||err.type==='server-error'||err.type==='socket-error'||err.type==='socket-closed')&&typeof reportMultiplayerNetFailure==='function') reportMultiplayerNetFailure();
     onlineStatus('Could not create the room ('+(err&&err.type||'network')+'). Check your connection and retry.','err');
   });
 }
 function joinRoom(){
   initAudio();
+  if(typeof isNetworkAvailable==='function'&&!isNetworkAvailable()){ onlineStatus('You are offline. Connect to the internet to join a multiplayer room.','err'); return; }
   var code=($('joinCode').value||'').trim().toUpperCase();
   if(!/^[A-Z2-9]{6}$/.test(code)){ onlineStatus('Enter the 6-character room code from your friend.','err'); return; }
   if(typeof Peer==='undefined'){ onlineStatus('Online play could not load. You can still race bots.','err'); return; }
@@ -310,11 +320,13 @@ function joinRoom(){
   p.on('open',function(){
     if(peer!==p||opened) return;
     opened=true;
+    if(typeof pwaState!=='undefined'){ pwaState.netFailed=false; if(typeof updateOnlineAvailabilityUI==='function') updateOnlineAvailabilityUI(); }
     showLobby(code);
     wireConn(p.connect('nhrx-'+code.toLowerCase(),{reliable:true}));
   });
   p.on('error',function(err){
     if(peer!==p) return;
+    if(err&&(err.type==='network'||err.type==='server-error'||err.type==='socket-error'||err.type==='socket-closed')&&typeof reportMultiplayerNetFailure==='function') reportMultiplayerNetFailure();
     if(conn&&!remoteHello) lostConnection(conn,'Could not join. Check the code and retry.');
     onlineStatus('Could not join ('+(err&&err.type||'network')+'). Check the code and retry.','err');
   });
@@ -329,7 +341,8 @@ function sendOnlinePosition(now){
     Object.assign(msg,{phase:'race',elapsed:Math.max(0,now-onlineRace.goAt),
       dist:P.dist,x:P.x,y:P.y+(P.suspY||0),pitch:P.pitch,roll:P.roll,
       yaw:-(P.heading+P.slip),steer:P.steerAngle,vx:P.speed*Math.sin(P.heading+P.slip*0.45)+P.kbX,
-      speed:P.speed,boosting:P.boosting,airborne:P.airborne,finished:P.finished,time:P.finishTime});
+      speed:P.speed,boosting:P.boosting,airborne:P.airborne,finished:P.finished,time:P.finishTime,
+      dmg:P.dmg?[P.dmg.front,P.dmg.rear,P.dmg.left,P.dmg.right]:[0,0,0,0]});
   }
   sendNet(msg);
 }
@@ -370,6 +383,7 @@ function sendWorldSnapshot(now){
   var msg={
     t:'world',id:onlineRace.id,seq:++onlineRace.worldSeq,
     elapsed:Math.max(0,now-onlineRace.goAt),
+    w:typeof weatherState!=='undefined'?[weatherState.current,weatherState.target,+weatherState.blend.toFixed(2),+weatherState.elapsed.toFixed(2)]:null,
     pickups:pickups.map(function(p){ return p.taken?1:0; }),
     bots:bots.map(function(b){
       return [+b.dist.toFixed(2),+b.x.toFixed(2),+(b.y||0).toFixed(2),
@@ -397,6 +411,14 @@ function receiveWorldSnapshot(d,now){
   onlineRace.worldReceivedAt=now;
   if(Array.isArray(d.pickups)&&d.pickups.length===pickups.length){
     for(var pi=0;pi<pickups.length;pi++) pickups[pi].taken=!!d.pickups[pi];
+  }
+  if(Array.isArray(d.w)&&d.w.length>=4&&typeof weatherState!=='undefined'){
+    if(typeof WEATHER_MODES!=='undefined'&&WEATHER_MODES[d.w[0]]&&WEATHER_MODES[d.w[1]]&&Number.isFinite(d.w[2])&&Number.isFinite(d.w[3])){
+      weatherState.current=d.w[0];
+      weatherState.target=d.w[1];
+      weatherState.blend=clamp(d.w[2],0,1);
+      weatherState.elapsed=Math.max(0,d.w[3]);
+    }
   }
 }
 function applyRemoteWorld(dt,now){
@@ -439,6 +461,12 @@ function updateRemote(dt,now){
       remote.steerAngle=lerp(remote.steerAngle,remote.tSteer,t);
       remote.speed=d.speed; remote.vx=d.vx;
       remote.boosting=d.boosting===true; remote.airborne=d.airborne===true;
+      if(Array.isArray(d.dmg)&&d.dmg.length===4&&d.dmg.every(function(v){return Number.isFinite(v)&&v>=0&&v<=100;})){
+        if(!remote.dmg) remote.dmg=makeDamageState();
+        remote.dmg.front=d.dmg[0]; remote.dmg.rear=d.dmg[1]; remote.dmg.left=d.dmg[2]; remote.dmg.right=d.dmg[3];
+        remote.dmg.total=Math.min(100,Math.round((d.dmg[0]+d.dmg[1]+d.dmg[2]+d.dmg[3])*0.45));
+        if(remote.mesh&&typeof updateCarDamageVisuals==='function') updateCarDamageVisuals(remote.mesh,remote.dmg);
+      }
       if(d.finished===true){ remote.finished=true; remote.finishTime=d.time; }
       onlineRace.appliedElapsed=d.elapsed;
       onlineRace.tracking=true;

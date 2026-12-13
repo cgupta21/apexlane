@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#10100E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="assets/branding/favicon.svg">
 <link rel="alternate icon" href="assets/branding/favicon.ico">
 <link rel="apple-touch-icon" href="assets/branding/favicon.png">
@@ -31,19 +34,20 @@
       <button data-env="sunset" class="on">Sunset</button>
       <button data-env="day">Day</button>
       <button data-env="night">Night</button>
-    </div><button type="button" id="btnMenuFullscreen" aria-pressed="false">Enter Fullscreen</button></div></header>
+    </div><button type="button" id="btnInstallApp" hidden>Install App</button><button type="button" id="btnMenuFullscreen" aria-pressed="false">Enter Fullscreen</button></div></header>
 <main class="cinema-content">
 <nav class="cinema-nav" aria-label="Main menu">
 <button type="button" class="cinema-link hero-link" data-go="play">Play <span aria-hidden="true">→</span></button>
 <button type="button" class="cinema-link" data-go="multi">Multiplayer <span aria-hidden="true">→</span></button>
 <button type="button" class="cinema-link" data-go="garage">Garage <span aria-hidden="true">→</span></button>
+<button type="button" class="cinema-link" data-go="profile">Driver Profile <span aria-hidden="true">→</span></button>
 <button type="button" class="cinema-link" data-go="settings">Settings <span aria-hidden="true">→</span></button>
 </nav>
 <section class="cinema-detail" aria-label="Menu options" hidden>
 <button type="button" class="cinema-back" data-go="home">‹ &nbsp; MAIN MENU</button>
 <h2 id="cinemaHeading" tabindex="-1">Race setup</h2>
 <button type="button" class="mobile-steering-link" data-go="steering">Mobile steering</button>
-<div class="cinema-race" hidden><div class="optgroup" style="margin-bottom:8px"><span>Track</span><div class="seg" id="trackPick" role="group" aria-label="Select track"><button type="button" data-track="horizon" class="on">Horizon</button><button type="button" data-track="metro">Metro</button><button type="button" data-track="canyon">Canyon</button><button type="button" data-track="alpine">Alpine</button></div></div><div class="roadpick-label"><span>Select road</span><small>Pick your road first, then choose a mode below.</small></div>
+<div class="cinema-race" hidden><div class="optgroup" style="margin-bottom:8px"><span>Track</span><div class="seg" id="trackPick" role="group" aria-label="Select track"><button type="button" data-track="horizon" class="on">Horizon</button><button type="button" data-track="metro">Metro</button><button type="button" data-track="canyon">Canyon</button><button type="button" data-track="alpine">Alpine</button></div></div><div class="optgroup" style="margin-bottom:8px"><span>Weather</span><div class="seg" id="weatherPick" role="group" aria-label="Select weather"><button type="button" data-weather="clear" class="on">Clear</button><button type="button" data-weather="rain">Rain</button><button type="button" data-weather="storm">Storm</button><button type="button" data-weather="fog">Fog</button><button type="button" data-weather="snow" hidden disabled>Snow</button><button type="button" data-weather="sand" hidden disabled>Sand</button><button type="button" data-weather="dynamic">Dynamic</button></div></div><div class="roadpick-label"><span>Select road</span><small>Pick your road first, then choose a mode below.</small></div>
     <div class="roadpick" id="roadPick" role="group" aria-label="Select road type">
       <button type="button" class="roadcard on" data-road="straight" aria-pressed="true">
         <svg viewBox="0 0 64 36" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M4 8 H60" opacity=".45"/><path d="M4 28 H60" opacity=".45"/><path d="M4 18 H60" stroke-dasharray="9 7"/></svg>
@@ -81,7 +85,29 @@
       </div>
       <div class="swatches" id="swatches" role="group" aria-label="Paint colour"></div>
       <button class="arrow" id="carNext" aria-label="Next car">›</button>
-    </div><div id="carRoster" class="car-roster" role="group" aria-label="Vehicle roster"></div></div>
+    </div><div id="carRoster" class="car-roster" role="group" aria-label="Vehicle roster"></div>
+    <details class="custom-studio" id="customStudio">
+      <summary class="cinema-label" style="cursor:pointer">CUSTOMIZE STUDIO</summary>
+      <div class="custom-grid">
+        <div class="custom-row">
+          <button type="button" class="btn" id="carRotLeft" aria-label="Rotate left">⟲</button>
+          <button type="button" class="btn" id="carRotRight" aria-label="Rotate right">⟳</button>
+          <label class="custom-color">Paint <input type="color" id="custPaint" value="#ff6a00"></label>
+          <label class="custom-color">Rim <input type="color" id="custRim" value="#c8ccd2"></label>
+          <label class="custom-color">Caliper <input type="color" id="custCaliper" value="#d92323"></label>
+        </div>
+        <label class="custom-field">Finish <select id="custFinish"><option value="glossy">Glossy</option><option value="matte">Matte</option><option value="metallic">Metallic</option><option value="satin">Satin</option></select></label>
+        <label class="custom-field">Wheels <select id="custWheels"><option value="stock">Stock</option><option value="sport">Sport</option><option value="mesh">Mesh</option><option value="racing">Racing</option><option value="deepdish">Deep Dish</option></select></label>
+        <label class="custom-field">Spoiler <select id="custSpoiler"><option value="stock">Stock</option><option value="ducktail">Ducktail</option><option value="street">Street</option><option value="gt">GT Wing</option></select></label>
+        <label class="custom-field">Stripes <select id="custStripe"><option value="none">None</option><option value="single">Single</option><option value="double">Double</option><option value="offset">Offset</option></select></label>
+        <label class="custom-field">Underglow <select id="custGlow"><option value="none">None</option><option value="65279">Cyan</option><option value="11032055">Purple</option><option value="14663805">Gold</option><option value="14230307">Red</option><option value="3055183">Green</option></select></label>
+        <label class="custom-field">Tint <input type="range" id="custTint" min="0" max="85" step="5" value="20"></label>
+        <div class="row custom-actions">
+          <button type="button" class="btn primary" id="btnCustSave">Save</button>
+          <button type="button" class="btn" id="btnCustReset">Restore Factory</button>
+        </div>
+      </div>
+    </details></div>
 <div class="cinema-settings" hidden>
   <div class="seg settings-tabs" id="settingsTabs" role="tablist" aria-label="Settings sections">
     <button type="button" role="tab" data-stab="gameplay" class="on" aria-selected="true">Gameplay</button>
@@ -93,6 +119,24 @@
     <div class="cinema-label">DRIVING CONTROLS</div>
     <div class="controls-note"><b>W A S D / Arrows</b> drive &nbsp;·&nbsp; <b>Space / N</b> tap for nitro &nbsp;·&nbsp; <b>Shift</b> drift the turns &nbsp;·&nbsp; Hit the yellow ramps fast to jump &nbsp;·&nbsp; Draft rivals and grab blue canisters to refill &nbsp;·&nbsp; <b>C</b> camera &nbsp;·&nbsp; <b>P</b> pause</div>
     <div class="controls-note mobile-controls-note">Hold <b>Gas</b> while steering. Tap <b>Nitro</b> to activate boost, use <b>Drift</b> in turns, or <b>Pause</b> for race options.</div>
+    <div class="cinema-label" style="margin-top:12px">CONTROLLER (GAMEPAD)</div>
+    <p id="gpStatus" class="status" role="status" style="margin:4px 0 8px">No controller detected. Press any button to connect.</p>
+    <div class="options">
+      <label class="steering-slider" for="gp-sens">Sensitivity <input type="range" id="gp-sens" min="0.5" max="2" step="0.1" value="1"><output id="gp-sens-val">1.0×</output></label>
+      <label class="steering-slider" for="gp-stick-dz">Stick dead zone <input type="range" id="gp-stick-dz" min="5" max="35" step="1" value="14"><output id="gp-stick-dz-val">14%</output></label>
+      <label class="steering-slider" for="gp-trig-dz">Trigger dead zone <input type="range" id="gp-trig-dz" min="2" max="25" step="1" value="8"><output id="gp-trig-dz-val">8%</output></label>
+      <div class="optgroup"><span>Vibration</span><div class="seg" id="gpVibPick" role="group" aria-label="Controller vibration">
+        <button type="button" data-gpvib="1" class="on">On</button><button type="button" data-gpvib="0">Off</button>
+      </div></div>
+      <label class="steering-slider" for="gp-vib-int">Vibration intensity <input type="range" id="gp-vib-int" min="0" max="100" step="5" value="80"><output id="gp-vib-int-val">80%</output></label>
+    </div>
+    <div class="gp-bindings">
+      <button type="button" class="btn" data-gpbind="drift" id="gpBindDrift">Drift: A / Cross</button>
+      <button type="button" class="btn" data-gpbind="nitro" id="gpBindNitro">Nitro: B / Circle</button>
+      <button type="button" class="btn" data-gpbind="cam" id="gpBindCam">Camera: Y / Triangle</button>
+      <button type="button" class="btn" data-gpbind="pause" id="gpBindPause">Pause: Menu / Options</button>
+    </div>
+    <div class="row" style="margin-top:8px"><button type="button" class="btn" id="btnResetGamepad">Restore defaults</button></div>
   </div>
   <div class="settings-pane" data-spane="graphics" hidden>
     <details class="gfx-details" id="gfxSettings" open style="margin-top:4px">
@@ -106,6 +150,12 @@
         </div></div>
         <div class="optgroup"><span>FPS Counter</span><div class="seg" id="gfxShowFpsPick" role="group" aria-label="Show FPS counter">
           <button type="button" data-gfxsfps="0">Off</button><button type="button" data-gfxsfps="1">On</button>
+        </div></div>
+        <div class="optgroup"><span>Cinematics</span><div class="seg" id="gfxCinematicPick" role="group" aria-label="Cinematic sequences">
+          <button type="button" data-cin="full">Full</button><button type="button" data-cin="short">Short</button><button type="button" data-cin="off">Off</button>
+        </div></div>
+        <div class="optgroup"><span>Lightning</span><div class="seg" id="gfxLightningPick" role="group" aria-label="Thunderstorm lightning flashes">
+          <button type="button" data-light="1">On</button><button type="button" data-light="0">Off</button>
         </div></div>
       </div>
       <div class="row" style="margin-top:8px"><button type="button" class="btn" id="btnResetGfx">Reset graphics</button></div>
@@ -180,9 +230,40 @@
     </dl>
   </details>
 </section>
+<div class="cinema-profile" hidden>
+  <div class="seg profile-tabs" id="profileTabs" role="tablist" aria-label="Driver Profile sections">
+    <button type="button" role="tab" data-ptab="overview" class="on" aria-selected="true">Overview</button>
+    <button type="button" role="tab" data-ptab="records" aria-selected="false">Records</button>
+    <button type="button" role="tab" data-ptab="vehicles" aria-selected="false">Vehicles</button>
+    <button type="button" role="tab" data-ptab="history" aria-selected="false">History</button>
+    <button type="button" role="tab" data-ptab="achievements" aria-selected="false">Achievements</button>
+  </div>
+  <div class="profile-pane" data-ppane="overview">
+    <div id="profileOverview" class="profile-grid"></div>
+    <div class="row profile-actions">
+      <button type="button" class="btn" id="btnProfileExport">Export JSON</button>
+      <button type="button" class="btn" id="btnProfileImport">Import JSON</button>
+      <input type="file" id="profileImportFile" accept="application/json,.json" hidden>
+      <button type="button" class="btn" id="btnProfileReset">Reset Career</button>
+    </div>
+    <div id="profileResetConfirm" class="profile-confirm" hidden>
+      <span>Reset all career statistics, history, records, and achievements?</span>
+      <div class="row">
+        <button type="button" class="btn primary" id="btnProfileResetYes">Confirm Reset</button>
+        <button type="button" class="btn" id="btnProfileResetNo">Cancel</button>
+      </div>
+    </div>
+    <p id="profileIOStatus" class="status" role="status"></p>
+  </div>
+  <div class="profile-pane" data-ppane="records" hidden><div id="profileRecords"></div></div>
+  <div class="profile-pane" data-ppane="vehicles" hidden><div id="profileVehicles"></div></div>
+  <div class="profile-pane" data-ppane="history" hidden><div id="profileHistory"></div></div>
+  <div class="profile-pane" data-ppane="achievements" hidden><div id="profileAchievements"></div></div>
+</div>
 </section></main>
 <button type="button" class="cinema-vehicle" data-go="garage" aria-label="Open garage"><span>SELECTED VEHICLE ↗</span><strong id="cinemaVehicleName">Apex GT</strong><small id="cinemaVehicleKind">Supercar</small></button>
 <div class="cinema-footer">APEXLANE</div>
+<p id="installGuidance" class="install-note" role="status" hidden></p>
 </div>
 <div id="hud">
   <div class="hud-top">
@@ -198,6 +279,8 @@
   <div id="fpsCounter" hidden>0 FPS</div>
   <div id="progressWrap"><div id="progressTrack"><div id="progressFill"></div></div></div>
   <div id="modeBadge" hidden></div>
+  <div id="dmgBadge" hidden></div>
+  <div id="weatherBadge" hidden></div>
   <div class="race-messages">
     <div id="wrongway">Off road</div>
     <div id="jumpTag"></div>
@@ -205,6 +288,19 @@
     <div id="toast"></div>
   </div>
   <div id="countdown">3</div>
+  <div id="introOverlay" hidden aria-live="polite">
+    <div class="intro-meta">
+      <img src="assets/branding/logo-horizontal.svg" alt="APEXLANE" class="intro-logo">
+      <div class="intro-track" id="introTrack">HORIZON HIGHWAY</div>
+      <div class="intro-sub" id="introSub">CLASSIC RACE · APEX GT</div>
+    </div>
+    <button type="button" class="btn intro-skip" id="btnSkipIntro">Skip Intro <kbd>Space</kbd></button>
+  </div>
+  <div id="finishBanner" hidden aria-live="polite">
+    <div class="fb-place" id="fbPlace">1st</div>
+    <div class="fb-title" id="fbTitle">YOU WIN</div>
+    <div class="fb-sub" id="fbSub"></div>
+  </div>
   <div id="speedo">
     <svg class="speedo-arc" viewBox="0 0 140 140" aria-hidden="true">
       <defs>
@@ -224,6 +320,15 @@
   </div>
 </div>
 
+<div id="achToast" hidden aria-live="polite">
+  <div class="ach-kicker">ACHIEVEMENT UNLOCKED</div>
+  <div class="ach-title" id="achTitle"></div>
+  <div class="ach-desc" id="achDesc"></div>
+</div>
+<div id="updateToast" hidden role="status">
+  <span>New version ready</span>
+  <button type="button" class="btn primary" id="btnApplyUpdate">Update</button>
+</div>
 <div id="touch">
   <div class="tgroup">
     <button class="tbtn big" data-k="left" aria-label="Steer left">◀</button>

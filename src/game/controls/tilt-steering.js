@@ -151,7 +151,7 @@ function setupTiltSteering(){
   function permits(source){ return source.permission==='granted'||source.permission==='managed'; }
   function canRead(){
     return window.isSecureContext&&!blocked&&settings.mode!=='touch'&&pageActive&&!document.hidden
-      &&!window.ApexMobile.isPortrait()&&(state==='menu'||drivingInputAllowed());
+      &&!window.ApexMobile.isPortrait()&&(state==='menu'||state==='intro'||drivingInputAllowed());
   }
   function updateListeners(want){
     sources.forEach(function(source){

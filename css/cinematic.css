@@ -55,6 +55,12 @@
 #menu .car-roster button{background:#24241e88;border:1px solid #ffffff24;border-radius:3px;color:#e0dcd1;padding:6px 8px;font-size:11px;font-weight:650;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #menu .car-roster button.on{background:#dfc07d;color:#10100e;border-color:#dfc07d}
 #menu .settings-tabs{margin-bottom:10px}
+#menu .custom-studio{margin-top:10px;border-top:1px solid #ffffff20;padding-top:8px}
+#menu .custom-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;margin-top:8px}
+#menu .custom-row,#menu .custom-actions{grid-column:1/-1;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#menu .custom-color,#menu .custom-field{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:11px;color:#e0dcd1}
+#menu .custom-field select{background:#24241e;color:#f4f1e9;border:1px solid #ffffff30;border-radius:3px;padding:3px 5px;font-size:11px}
+#menu .custom-color input[type="color"]{width:24px;height:22px;padding:0;border:1px solid #ffffff40;background:none}
 #menu .garage{display:grid;grid-template-columns:36px minmax(0,1fr) 36px;gap:10px;border:0;padding:0;margin:12px 0 0;align-items:start}
 #menu .carinfo{grid-column:2;grid-row:1;text-align:center;min-width:0} #menu #carPrev{grid-column:1;grid-row:1} #menu #carNext{grid-column:3;grid-row:1}
 #menu .arrow{height:38px;min-height:38px;width:36px;background:#10100ec9;color:#dfc07d;border:1px solid #ffffff38;border-radius:3px;font-size:24px;font-weight:500}
@@ -81,4 +87,33 @@
 #menu[data-view="settings"] .cinema-settings{border-top:1px solid #ffffff30;padding-top:12px;margin-top:12px}
 @media(max-width:400px){#menu .cinema-link{font-size:18px;gap:5px}#menu .hero-link{font-size:31px}#menu .cinema-vehicle strong{font-size:18px}#menu .cinema-vehicle small{font-size:9px}}
 @media(max-height:460px) and (max-width:760px){#menu .brand{top:10px}#menu .brand h1{font-size:32px}#menu .gold-line{margin-top:6px}#menu .cinema-content{bottom:32px}#menu .cinema-link{min-height:28px;font-size:16px}#menu .hero-link{font-size:28px}#menu .cinema-vehicle{bottom:32px}#menu .cinema-footer{bottom:8px}}
+#menu[data-view="profile"] .cinema-content{width:min(520px,50vw)}
+#menu .profile-tabs{margin-bottom:10px;flex-wrap:wrap}
+#menu .profile-tabs button{font-size:11px;padding:4px 6px}
+#menu .profile-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
+#menu .profile-card{background:#24241e99;border:1px solid #ffffff24;border-radius:3px;padding:7px 8px;display:flex;flex-direction:column;gap:2px}
+#menu .profile-card span{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#c9c5bb}
+#menu .profile-card strong{font-size:15px;font-weight:750;color:#dfc07d;font-variant-numeric:tabular-nums}
+#menu .profile-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+#menu .profile-confirm{margin-top:8px;padding:8px 10px;background:#24241e;border:1px solid #dfc07d66;border-radius:3px;font-size:12px;display:flex;flex-direction:column;gap:6px}
+#menu .profile-table{width:100%;border-collapse:collapse;font-size:11px}
+#menu .profile-table th{text-align:left;color:#dfc07d;font-size:9px;letter-spacing:.1em;text-transform:uppercase;padding:4px 5px;border-bottom:1px solid #ffffff24}
+#menu .profile-table td{padding:5px;border-bottom:1px solid #ffffff14;color:#f4f1e9}
+#menu .profile-empty{font-size:12px;color:#c9c5bb;margin:8px 0}
+#menu .ach-summary{font-size:11px;font-weight:700;color:#dfc07d;letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px}
+#menu .ach-list{display:grid;gap:6px}
+#menu .ach-item{background:#24241e88;border:1px solid #ffffff20;border-radius:3px;padding:7px 9px}
+#menu .ach-item.unlocked{border-color:#dfc07daa;background:#24241ee0}
+#menu .ach-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#f4f1e9}
+#menu .ach-item.unlocked .ach-head span{color:#dfc07d;font-weight:700;font-size:10px;letter-spacing:.08em}
+#menu .ach-head span{font-size:10px;color:#c9c5bb;font-variant-numeric:tabular-nums}
+#menu .ach-item small{display:block;font-size:10px;color:#c9c5bb;margin:2px 0 5px}
+#menu .ach-bar{height:3px;background:#ffffff24;border-radius:2px;overflow:hidden}
+#menu .ach-bar i{display:block;height:100%;background:#dfc07d}
+#menu .gp-bindings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+#menu .gp-bindings .btn{font-size:11px;padding:6px 8px;min-height:32px}
+#btnInstallApp{background:#24241ee8;color:#dfc07d;border:1px solid #dfc07d66;border-radius:3px;min-height:32px;padding:6px 11px;font-size:12px;font-weight:650;pointer-events:auto}
+#btnInstallApp:hover{background:#dfc07d;color:#10100e}
+#installGuidance{position:absolute;right:var(--edge);top:max(72px,calc(env(safe-area-inset-top) + 46px));background:rgba(16,16,14,.94);border:1px solid #dfc07d66;color:#f4f1e9;font-size:12px;padding:8px 12px;border-radius:3px;max-width:290px;z-index:12}
+#menu .mode.offline-disabled{opacity:.65;border-style:dashed}
 

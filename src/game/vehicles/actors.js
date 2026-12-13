@@ -56,9 +56,13 @@ function disposeObject(obj){
 }
 function setPlayerCar(){
   if(playerCar){ scene.remove(playerCar); disposeObject(playerCar); }
-  playerCar=buildCar(CARS[selCar],CARS[selCar].colors[selColor]);
+  var spec=CARS[selCar];
+  var custom=typeof getCarCustom==='function'?getCarCustom(spec):null;
+  var col=custom?custom.paintHex:spec.colors[selColor];
+  playerCar=buildCar(spec,col,custom);
   scene.add(playerCar);
   updateGarageUI();
+  if(typeof refreshCustomUI==='function') refreshCustomUI();
 }
 function updateGarageUI(){
   var c=CARS[selCar];
@@ -74,7 +78,15 @@ function updateGarageUI(){
     b.className='swatch'+(idx===selColor?' on':'');
     b.style.background='#'+hex.toString(16).padStart(6,'0');
     b.setAttribute('aria-label','Paint colour '+(idx+1));
-    b.addEventListener('click',function(){ selColor=idx; setPlayerCar(); blip(660,0.05); });
+    b.addEventListener('click',function(){
+      selColor=idx;
+      if(typeof getCarCustom==='function'&&typeof saveCarCustom==='function'){
+        var cust=getCarCustom(CARS[selCar]);
+        cust.paintHex=CARS[selCar].colors[selColor];
+        saveCarCustom(CARS[selCar],cust);
+      }
+      setPlayerCar(); blip(660,0.05);
+    });
     sw.appendChild(b);
   });
   var roster=$('carRoster');

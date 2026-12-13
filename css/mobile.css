@@ -225,6 +225,7 @@ html[data-mobile] {
 }
 [data-mobile] #toast:not(.active) { display: none; }
 [data-mobile] #countdown { top: 47%; max-width: 90%; font-size: clamp(38px, 14dvh, 78px); }
+[data-mobile] #dmgBadge { bottom: calc(var(--pad-bottom) + 72px); left: var(--pad-left); font-size: 10px; padding: 2px 6px; }
 [data-mobile] #speedo {
   right: auto;
   left: 50%;
@@ -392,4 +393,32 @@ html[data-mobile] {
 }
 @media (prefers-reduced-motion: reduce) {
   #tilt-indicator span { transition: none; }
+}
+[data-mobile] #introOverlay { padding: max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)); }
+[data-mobile] .intro-logo { height: 16px; }
+[data-mobile] .intro-track { font-size: clamp(20px,4.5vw,32px); }
+[data-mobile] .intro-sub { font-size: 11px; }
+[data-mobile] .intro-skip { padding: 7px 14px; font-size: 12px; }
+[data-mobile] .intro-skip kbd { display: none; }
+[data-mobile] #finishBanner { top: 10%; padding: 10px 20px; }
+[data-mobile] .fb-place { font-size: 32px; }
+[data-mobile] .fb-title { font-size: 18px; }
+[data-mobile] #menu[data-view="profile"] .cinema-content { width: min(500px, calc(100vw - 36px)); }
+[data-mobile] #menu .profile-tabs button { font-size: 10px; padding: 4px 5px; }
+[data-mobile] #menu .profile-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+[data-mobile] #menu .profile-card { padding: 4px 6px; }
+[data-mobile] #menu .profile-card strong { font-size: 13px; }
+[data-mobile] #achToast { bottom: 10px; padding: 7px 14px; }
+[data-mobile] .ach-title { font-size: 15px; }
+[data-mobile] #weatherPick { flex-wrap: wrap; }
+[data-mobile] #weatherPick button { font-size: 10px; padding: 4px 5px; min-height: 26px; }
+[data-mobile] #weatherBadge { top: calc(max(8px,env(safe-area-inset-top)) + 48px); left: 10px; font-size: 9px; padding: 2px 6px; }
+@media (max-height: 360px) {
+  [data-mobile] #menu[data-view="play"] .cinema-race .optgroup { grid-template-columns: 54px minmax(0,1fr); align-items: center; gap: 4px; margin-bottom: 3px !important; }
+  [data-mobile] #menu[data-view="play"] #trackPick button { min-height: 22px; padding: 2px 4px; font-size: 10px; }
+  [data-mobile] #menu[data-view="play"] #weatherPick button { min-height: 22px; padding: 2px 4px; font-size: 9px; }
+  [data-mobile] #menu[data-view="play"] .roadpick { margin-bottom: 3px; }
+  [data-mobile] #menu[data-view="play"] .roadcard { min-height: 36px; padding: 4px 6px; }
+  [data-mobile] #menu[data-view="play"] .modes { gap: 4px; }
+  [data-mobile] #menu[data-view="play"] .mode { min-height: 34px; padding: 4px 8px; }
 }

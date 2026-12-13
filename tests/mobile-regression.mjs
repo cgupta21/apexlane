@@ -597,7 +597,7 @@ test('stationary calibration survives race start and same-angle fullscreen witho
       dispatchEvent(new Event('apexfullscreenchange'));
       return mobileTest.inspect().state;
     });
-    assert.equal(initial,'countdown');
+    assert.equal(initial,'intro');
     await page.waitForFunction(()=>document.querySelector('#touch').classList.contains('gyro-only'),undefined,{timeout:1500});
     assert.equal(await page.locator('[data-k="left"]').isVisible(),false);
     assert.equal(await page.locator('[data-k="gas"]').isVisible(),true);

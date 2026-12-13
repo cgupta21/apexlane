@@ -31,6 +31,15 @@ function updateHUD(){
   else if(P.driftTurn){ tag.textContent='DRIFT TURN +NITRO'; tag.className=''; tag.id='boostTag'; }
   else if(P.drifting){ tag.textContent='DRIFT +NITRO'; tag.className=''; tag.id='boostTag'; }
   else { tag.textContent=''; tag.className=''; tag.id='boostTag'; }
+  var db=$('dmgBadge');
+  if(db){
+    var dtot=P.dmg?P.dmg.total:0;
+    db.hidden=dtot<10;
+    if(!db.hidden){
+      db.className=dtot>=60?'crit':'';
+      db.textContent='DMG '+dtot+'% · '+(P.dmg.level||'').toUpperCase();
+    }
+  }
   $('scoreNum').textContent=mode==='drift'?Math.round(P.driftScore+P.driftBank*P.driftCombo).toLocaleString():Math.floor(P.score).toLocaleString();
   $('scoreSub').textContent=(mode==='single'?'Score':'Time '+fmtTime(raceTime))+' · '+(P.dist/1000).toFixed(2)+' km';
   var mb=$('modeBadge');

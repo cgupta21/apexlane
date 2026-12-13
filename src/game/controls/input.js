@@ -16,11 +16,21 @@ function triggerNitro(){
   if(P.nitroActive||P.overheated||P.nitro<=0.01) return;
   if(!(keys.gas||P.speed>4)) return;
   P.nitroActive=true;
+  if(typeof profileRecordNitro==='function') profileRecordNitro();
+  if(typeof playGamepadHaptic==='function') playGamepadHaptic('nitro',0.65);
 }
 document.addEventListener('keydown',function(e){
   if(e.target&&e.target.tagName==='INPUT') return;
   if(window.ApexMobile&&window.ApexMobile.isPortrait()) return;
   initAudio();
+  if(KEYMAP[e.code]&&typeof gamepadState!=='undefined'){
+    gamepadState.activeSource='keyboard';
+    if(typeof clearGamepadDriving==='function') clearGamepadDriving();
+  }
+  if((e.code==='Space'||e.code==='Enter')&&!e.repeat){
+    if(typeof skipIntro==='function'&&skipIntro()){ e.preventDefault(); return; }
+    if(typeof skipFinishCam==='function'&&skipFinishCam()){ e.preventDefault(); return; }
+  }
   if(KEYMAP[e.code]&&drivingInputAllowed()){
     e.preventDefault();
     activeKeys.add(e.code);
@@ -46,6 +56,8 @@ function releaseTouch(pointer){
 }
 function clearAllInputs(keepMotion){
   if(typeof tiltSteering!=='undefined'&&tiltSteering) tiltSteering.clear(keepMotion===true);
+  if(typeof clearGamepadDriving==='function') clearGamepadDriving();
+  if(typeof stopGamepadHaptics==='function') stopGamepadHaptics();
   activeKeys.clear();
   var pointers=Array.from(touchPointers);
   touchPointers.clear();
@@ -58,6 +70,7 @@ function clearAllInputs(keepMotion){
 }
 window.addEventListener('blur',clearAllInputs);
 window.addEventListener('pagehide',clearAllInputs);
+if($('btnSkipIntro')) $('btnSkipIntro').addEventListener('click',function(){ initAudio(); if(typeof skipIntro==='function') skipIntro(); blip(620,0.06); });
 /* Reset held controls immediately. The motion controller compares the
    actual screen angle and discards readings only when their axes change. */
 function clearDisplayInputs(){ clearAllInputs(true); }
@@ -77,6 +90,10 @@ document.querySelectorAll('.tbtn').forEach(function(btn){
     if(e.button!==0||!drivingInputAllowed()||touchPointers.has(e.pointerId)) return;
     e.preventDefault();
     initAudio();
+    if(typeof gamepadState!=='undefined'){
+      gamepadState.activeSource='touch';
+      if(typeof clearGamepadDriving==='function') clearGamepadDriving();
+    }
     touchPointers.set(e.pointerId,btn);
     btn.classList.add('held');
     updateAction(btn.dataset.k);

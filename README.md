@@ -25,6 +25,8 @@
 - **Tracks, Road Types & Environments**:
   - **Tracks**: Horizon Highway, Metro Rush, Crimson Canyon, and Alpine Edge (each supporting Straight Run and Winding Road).
   - **Environments**: Sunset, Day, and Night (with dynamic headlights).
+- **Progressive Cosmetic Vehicle Damage**: Four independent damage zones (`front`, `rear`, `left`, `right`) across five severity levels (`Pristine`, `Light`, `Moderate`, `Heavy`, `Critical`) with panel scuffs/dents, tilted spoilers, broken lights, pooled sparks, critical smoke, and HUD damage indicator—purely cosmetic with zero impact on vehicle physics.
+- **Garage Customization Studio**: Customize all 10 vehicles independently with custom paint & finishes (`Glossy`, `Matte`, `Metallic`, `Satin`), 5 wheel styles (`Stock`, `Sport`, `Mesh`, `Racing`, `Deep Dish`), rim & brake caliper colours, spoilers (`Stock`, `Ducktail`, `Street`, `GT Wing`), racing stripes, underglow, and window tint—saved per vehicle in `localStorage` and synchronized in multiplayer without affecting vehicle physics.
 - **Procedural Web Audio Engine**: Vehicle-specific layered engine synthesis for all 10 cars (virtual RPM, gear shifts, turbo whistle, supercharger whine), tire screech, wind noise, collision/scrape SFX, pooled 3-voice spatial opponent engines, track ambience, and persistent volume/mute settings (`Settings -> Audio`). Requires Web Audio API; degrades silently if unavailable. All audio is 100% procedurally synthesized with no external copyrighted sound files.
   - **Quality Presets**: Low, Medium, High, and Auto (adaptive resolution/shadows/scenery/particles with hysteresis; Auto default on mobile, High default on desktop).
   - **FPS Limit & Counter**: Configurable 30 / 60 / Unlimited render cap (independent of fixed-step 120 Hz physics) and optional live FPS counter.
@@ -66,6 +68,51 @@ Open **Live sensor diagnostics** and tilt in both directions before starting. Ch
 
 Use the HTTPS game page directly in your browser. If the panel reports no events on Android Chrome or Brave, check the site's motion sensor setting where available. In iPhone Safari, allow the motion request when prompted. If you previously denied it, review the site's permissions and retry from **Enable Motion Sensors**. Browser emulation cannot confirm that a particular phone supplies these events. Gas, brake, nitro and drift remain touch controls in all steering modes.
 
+## Cinematic Race Sequences
+
+Real-time Three.js race introductions, animated `3–2–1–GO` countdowns, and post-finish camera showcases use your selected track, customized vehicles, and active opponents:
+
+- **Race introduction**: wide-angle track reveal, starting-grid sweep, and low-angle vehicle showcase smoothly blending into your gameplay camera (abbreviated in Free Run).
+- **Skip Intro**: press `Space` / `Enter` or tap **Skip Intro** to jump straight to the countdown without altering multiplayer GO timing.
+- **Finish showcase**: brief post-finish camera sweep with victory, defeat, or personal-best banner before the results sheet (omitted in Free Run).
+- **Settings & Accessibility**: configure **Cinematics** (`Full`, `Short`, or `Off`) under **Settings → Graphics**; `prefers-reduced-motion` automatically disables motion-heavy sequences.
+
+## Driver Profile & Achievements
+
+Open **Driver Profile** from the main menu to inspect your local career:
+
+- **Career Overview**: races started/completed, competitive wins/losses, win percentage, total distance, active driving time (excluding menus, pauses, countdowns, and cinematics), top speed, nitro activations, jumps, collisions, clean races, and online completions.
+- **Track Records**: Time Trial and Drift Challenge personal bests by track, road layout, vehicle, distance, and nitro configuration.
+- **Vehicle Statistics & Race History**: per-vehicle totals across all 10 cars and the latest 100 completed race results.
+- **20 Achievements**: milestone tracking with progress bars and non-intrusive unlock notifications, culminating in **APEX LEGEND**.
+- **Backup & Reset**: export or import validated JSON profiles and reset career progress independently of customization, graphics, audio, and steering settings.
+
+## Dynamic Weather System
+
+Race across all four tracks under **Clear**, **Rain**, **Thunderstorm**, **Fog**, **Snowfall** (Alpine Edge only), **Sandstorm** (Crimson Canyon only), or seeded **Dynamic** weather transitions:
+
+- **Visual & Atmospheric Effects**: pooled single-draw-call `THREE.Points` particle system, wet asphalt roughness/tint, tire spray, distance fog, and procedural rain, thunder, and wind ambience routed through the environment audio bus.
+- **Fairness & Records**: weather is purely visual and atmospheric—vehicle grip, braking, acceleration, top speed, collisions, and Time Trial / Drift Challenge records remain unchanged.
+- **Graphics & Accessibility**: particle density scales with Low, Medium, High, and Auto presets while essential fog visibility stays bounded; lightning flashes can be disabled in **Settings → Graphics** and are automatically suppressed under `prefers-reduced-motion`.
+
+## Native Gamepad Support
+
+APEXLANE supports standard USB and Bluetooth controllers (Xbox, PlayStation DualShock/DualSense, and standard-mapped generic gamepads) via the browser Gamepad API:
+
+- **Default Controls**: Left Stick (Steer), `RT`/`R2` (Analog Gas), `LT`/`L2` (Analog Brake), `A`/`Cross` (Drift), `B`/`Circle` (Single-tap Nitro), `Y`/`Triangle` (Camera), `Menu`/`Options` (Pause/Resume), and D-Pad / `A` / `B` for full menu navigation.
+- **Controller Settings**: Configure sensitivity, stick/trigger dead zones, vibration toggle & intensity, and custom button remapping under **Settings → Controls**.
+- **Seamless Switching**: Keyboard, Touch, Gyroscope/Hybrid, and Gamepad switch automatically without conflicting inputs, and controller inputs clear safely on disconnect, pause, or tab switch.
+- **Limitations**: Some browsers require pressing a controller button before `navigator.getGamepads()` exposes the device, and WebKit/Safari may not support dual-rumble vibration actuators on all controllers.
+
+## Progressive Web App & Offline Gameplay
+
+APEXLANE is an installable Progressive Web App configured with relative paths for both local hosting and GitHub Pages (`/apexlane/`):
+
+- **Install**: click **Install App** in the menu header on supported browsers, or on iOS Safari use **Share → Add to Home Screen** (hidden automatically when running in standalone mode).
+- **Offline Gameplay**: after initial load caches `~1.5 MB` of essential HTML, CSS, bundled JS, Three.js, embedded fonts, and branding icons via `sw.js`, **Free Run**, **Classic Race**, **Time Trial**, **Elimination**, and **Drift Challenge** work offline across all 10 vehicles, 4 tracks, weather conditions, customization, audio, and career achievements.
+- **Offline Multiplayer**: **Play with Friends** requires internet connectivity for PeerJS WebRTC signaling and is marked unavailable when offline without affecting offline race modes.
+- **Safe Updates & Storage**: new versions notify via a non-intrusive **New version ready** prompt and never force-reload during active races. Career records, customization, and settings stay in browser-local storage (subject to standard browser storage eviction policies; use **Driver Profile → Export JSON** for backups).
+
 ## Local Development
 
 ### Run Locally
@@ -90,6 +137,11 @@ Run the focused Node.js regressions:
 node tests/physics-regression.mjs
 node tests/multiplayer-regression.mjs
 node tests/tilt-regression.mjs
+node tests/cinematic-regression.mjs
+node tests/statistics-regression.mjs
+node tests/weather-regression.mjs
+node tests/gamepad-regression.mjs
+node tests/pwa-regression.mjs
 ```
 
 With Playwright and a browser installed (development-only; no dependencies are needed in this repository), run `node tests/mobile-regression.mjs`

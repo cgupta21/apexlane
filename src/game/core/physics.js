@@ -14,6 +14,7 @@ function vehicleAhead(dist,x,minDz,maxDz,maxDx){
   return best?{a:best,dz:bestDz}:null;
 }
 function stepActorDynamics(a,dt){
+  stepDamageCooldowns(a,dt);
   a.angYaw=clamp((a.angYaw||0)+(a.angVel||0)*dt,-1.1,1.1);
   a.angVel=lerp(a.angVel||0,0,1-Math.exp(-4.2*dt));
   if(!a.airborne){
@@ -67,14 +68,18 @@ function updatePlayer(dt){
   if(P.perfectT>0) P.perfectT-=dt;
   P.wasBoosting=P.boosting;
 
-  if(keys.gas||P.boosting) P.speed+=accel*(1-P.speed/(top*1.15))*dt;
+  var gpActive=typeof gamepadState!=='undefined'&&gamepadState.activeSource==='gamepad';
+  var gasAmt=keys.gas?1:(gpActive?gamepadState.gas:0);
+  var brakeAmt=keys.brake?1:(gpActive?gamepadState.brake:0);
+  var driftHeld=keys.drift||(gpActive&&gamepadState.drift);
+  if(gasAmt>0||P.boosting) P.speed+=accel*(P.boosting?1:gasAmt)*(1-P.speed/(top*1.15))*dt;
   else P.speed-=6*dt;
-  if(keys.brake) P.speed-=42*dt;
-  P.drifting=!!(keys.drift&&!P.airborne&&P.speed>16&&Math.abs(P.steer)>0.35);
-  if(keys.drift&&P.speed>14) P.speed-=8*dt;
+  if(brakeAmt>0) P.speed-=42*brakeAmt*dt;
+  P.drifting=!!(driftHeld&&!P.airborne&&P.speed>16&&Math.abs(P.steer)>0.35);
+  if(driftHeld&&P.speed>14) P.speed-=8*dt;
   /* drifting through a snake turn is the fast line: extra score + nitro */
   P.driftTurn=!!(P.drifting&&Math.abs(P.curv)>0.0025);
-  if(P.drifting){ if(!P.boosting) P.nitro=Math.min(1,P.nitro+dt*0.075); P.score+=dt*55; }
+  if(P.drifting){ if(!P.boosting) P.nitro=Math.min(1,P.nitro+dt*0.075); P.score+=dt*55; if(typeof playGamepadHaptic==='function') playGamepadHaptic('drift',0.35); }
   if(P.driftTurn){ if(!P.boosting) P.nitro=Math.min(1,P.nitro+dt*0.06); P.score+=dt*95; }
   var offRoad=Math.abs(P.x)>ROAD_HALF;
   if(offRoad&&!P.airborne&&P.speed>22){
@@ -83,11 +88,13 @@ function updatePlayer(dt){
     P.speed-=scrub*dt; P.shake=Math.max(P.shake,0.12);
   }
   P.speed=clamp(P.speed,0,Math.max(top*1.12,spec.top*1.5));
-  if(!keys.gas&&!P.boosting&&P.speed<0.4) P.speed=0;
+  if(gasAmt<=0&&!P.boosting&&P.speed<0.4) P.speed=0;
 
+  stepDamageCooldowns(P,dt);
   if(P.impactTimer>0) P.impactTimer=Math.max(0,P.impactTimer-dt);
   var traction=1-clamp(P.impactTimer*0.55,0,0.7);
   var steerIn=(keys.left?-1:0)+(keys.right?1:0);
+  if(gpActive&&!keys.left&&!keys.right) steerIn=gamepadState.steer;
   if(typeof tiltSteering!=='undefined'&&tiltSteering) steerIn=tiltSteering.steer(dt,steerIn,keys.left||keys.right);
   var steerRate=steerIn!==0?16:13;
   P.steer=lerp(P.steer,steerIn,1-Math.exp(-steerRate*dt));
@@ -136,7 +143,10 @@ function updatePlayer(dt){
       if(P.speed>18){
         P.speed-=26*dt; P.shake=Math.max(P.shake,0.22);
         P.driftBank=0; P.driftHoldT=0; P.driftCombo=1;
-        if(P.railCd<=0){ thud(0.7); if(typeof scrapeSfx==='function') scrapeSfx(); toast('Guardrail!',0.8); P.combo=1; P.railCd=1.1; }
+        applyVehicleDamage(P,hitSide>0?'right':'left',Math.abs(P.speed*Math.sin(P.heading))+3.5);
+        if(typeof updateCarDamageVisuals==='function'&&typeof playerCar!=='undefined') updateCarDamageVisuals(playerCar,P.dmg);
+        if(typeof spawnSparks==='function') spawnSparks(P.x+hitSide*(spec.w*0.5),0.45+P.y,0);
+        if(P.railCd<=0){ thud(0.7); if(typeof scrapeSfx==='function') scrapeSfx(); if(typeof profileRecordCollision==='function') profileRecordCollision(); if(typeof playGamepadHaptic==='function') playGamepadHaptic('scrape',0.65); toast('Guardrail!',0.8); P.combo=1; P.railCd=1.1; }
       }
     }
   }
@@ -161,6 +171,8 @@ function updatePlayer(dt){
     /* landing suspension compression + progressive traction recovery */
     P.suspVy-=clamp(Math.abs(preLandVy)*0.08,0.2,1.4);
     if(Math.abs(preLandVy)>4) P.impactTimer=Math.max(P.impactTimer,clamp(Math.abs(preLandVy)*0.03,0,0.35));
+    if(Math.abs(preLandVy)>=3&&typeof profileRecordJump==='function') profileRecordJump();
+    if(Math.abs(preLandVy)>=3&&typeof playGamepadHaptic==='function') playGamepadHaptic('land',clamp(Math.abs(preLandVy)/14,0.3,0.9));
   }
   /* spring-damper suspension & longitudinal/lateral weight transfer */
   var kSusp=spec.body==='truck'?42:spec.body==='hatch'?52:68;
@@ -554,7 +566,13 @@ function checkCollisions(){
         P.angVel=clamp(P.angVel+(rz*jx*nx)/I1,-4.5,4.5);
         P.speed=Math.max(0,P.speed-Math.abs(dv1x)*0.22);
         var sevX=Math.abs(dv1x);
-        if(sevX>3.5) P.impactTimer=Math.min(1.4,Math.max(P.impactTimer,sevX*0.07));
+        applyVehicleDamage(P,nx>0?'right':'left',sevX);
+        if(typeof updateCarDamageVisuals==='function'&&typeof playerCar!=='undefined') updateCarDamageVisuals(playerCar,P.dmg);
+        if(!isRemote){
+          applyVehicleDamage(a,nx>0?'left':'right',Math.abs(jx*invM2));
+          if(typeof updateCarDamageVisuals==='function') updateCarDamageVisuals(a.mesh,a.dmg);
+        }
+        if(sevX>3.5){ P.impactTimer=Math.min(1.4,Math.max(P.impactTimer,sevX*0.07)); if(typeof spawnSparks==='function') spawnSparks((P.x+a.x)*0.5,0.5+P.y,0); }
         if(sevX>8.0&&penX>0.25&&!P.airborne){
           P.vy=Math.max(P.vy,clamp((sevX-7.5)*0.35,1.2,4.5));
           P.airborne=true;
@@ -602,7 +620,13 @@ function checkCollisions(){
         var rx=clamp(dx,-widSum*0.45,widSum*0.45);
         P.angVel=clamp(P.angVel-(rx*jz*nz)/I1z,-4.5,4.5);
         P.kbX=clamp(P.kbX-Math.sign(dx||1)*dv1z*0.15,-22,22);
-        if(dv1z>3.5) P.impactTimer=Math.min(1.4,Math.max(P.impactTimer,dv1z*0.06));
+        applyVehicleDamage(P,nz>0?'front':'rear',dv1z);
+        if(typeof updateCarDamageVisuals==='function'&&typeof playerCar!=='undefined') updateCarDamageVisuals(playerCar,P.dmg);
+        if(!isRemote){
+          applyVehicleDamage(a,nz>0?'rear':'front',Math.abs(jz*invM2));
+          if(typeof updateCarDamageVisuals==='function') updateCarDamageVisuals(a.mesh,a.dmg);
+        }
+        if(dv1z>3.5){ P.impactTimer=Math.min(1.4,Math.max(P.impactTimer,dv1z*0.06)); if(typeof spawnSparks==='function') spawnSparks((P.x+a.x)*0.5,0.5+P.y,-nz*1.8); }
         if(dv1z>9.0&&Math.abs(dx)<widSum*0.75&&!P.airborne){
           P.vy=Math.max(P.vy,clamp((dv1z-8.5)*0.32,1.2,4.8));
           P.airborne=true;
@@ -631,6 +655,8 @@ function checkCollisions(){
     }
     if(closing>3.5&&P.contactCd<=0){
       thud(clamp(closing/22,0.4,1.4)); P.shake=Math.min(0.7,0.25+closing*0.03);
+      if(typeof profileRecordCollision==='function') profileRecordCollision();
+      if(typeof playGamepadHaptic==='function') playGamepadHaptic('collision',clamp(closing/20,0.35,1));
       P.driftBank=0; P.driftHoldT=0; P.driftCombo=1;
       toast('Contact!',0.9); P.combo=1; P.contactCd=0.7;
       P.heat=Math.min(1,P.heat+0.2);

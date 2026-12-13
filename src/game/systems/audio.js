@@ -35,7 +35,7 @@ var noiseBuf=null,tireSrc=null,tireFilter=null,tireGain=null;
 var windSrc=null,windFilter=null,windGain=null;
 var ambSrc=null,ambFilter=null,ambGain=null;
 var oppVoices=[],OPP_POOL_SIZE=3;
-var audioCd={thud:0,scrape:0,gear:0};
+var audioCd={thud:0,scrape:0,gear:0,thunder:0};
 var lastEngineGear=1,smoothRpm=0.2;
 
 function saveAudioSettings(){
@@ -167,6 +167,7 @@ function updateAudio(dt){
   if(audioCd.thud>0) audioCd.thud=Math.max(0,audioCd.thud-dt);
   if(audioCd.scrape>0) audioCd.scrape=Math.max(0,audioCd.scrape-dt);
   if(audioCd.gear>0) audioCd.gear=Math.max(0,audioCd.gear-dt);
+  if(audioCd.thunder>0) audioCd.thunder=Math.max(0,audioCd.thunder-dt);
   if(muted||state!=='racing'||document.hidden){
     silenceLoops();
     return;
@@ -210,10 +211,25 @@ function updateAudio(dt){
   if(windGain) windGain.gain.setTargetAtTime(windAmt*0.045,t,0.05);
   if(windFilter) windFilter.frequency.setTargetAtTime(380+windAmt*720,t,0.05);
 
-  /* Track environmental ambience */
+  /* Track & weather environmental ambience (routed through ambBus) */
   var ambFreq=trackId==='alpine'?620:trackId==='canyon'?420:trackId==='metro'?280:340;
-  if(ambFilter) ambFilter.frequency.setTargetAtTime(ambFreq,t,0.1);
-  if(ambGain) ambGain.gain.setTargetAtTime(0.022,t,0.1);
+  var ambLevel=0.022;
+  if(typeof weatherState!=='undefined'){
+    if(weatherState.rainAmt>0.05){
+      ambFreq=lerp(ambFreq,1350,weatherState.rainAmt);
+      ambLevel+=weatherState.rainAmt*0.055;
+    }
+    if(weatherState.snowAmt>0.05){
+      ambFreq=lerp(ambFreq,760,weatherState.snowAmt);
+      ambLevel+=weatherState.snowAmt*0.036;
+    }
+    if(weatherState.sandAmt>0.05){
+      ambFreq=lerp(ambFreq,520,weatherState.sandAmt);
+      ambLevel+=weatherState.sandAmt*0.048;
+    }
+  }
+  if(ambFilter) ambFilter.frequency.setTargetAtTime(ambFreq,t,0.12);
+  if(ambGain) ambGain.gain.setTargetAtTime(ambLevel,t,0.12);
 
   /* Spatial opponent audio (closest 3 active opponents) */
   if(oppVoices.length){
@@ -299,5 +315,20 @@ function whoosh(big){
     var f=audioCtx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1100; f.Q.value=1.4;
     o.connect(f); f.connect(g); g.connect(sfxBus||audioCtx.destination);
     o.start(); o.stop(t+0.55);
+  }catch(e){}
+}
+function thunderSfx(){
+  if(!audioCtx||muted||audioCd.thunder>0||!noiseBuf) return;
+  audioCd.thunder=4.5;
+  try{
+    var t=audioCtx.currentTime;
+    var src=audioCtx.createBufferSource(); src.buffer=noiseBuf;
+    var f=audioCtx.createBiquadFilter(); f.type='lowpass'; f.frequency.setValueAtTime(160,t); f.frequency.exponentialRampToValueAtTime(55,t+1.6);
+    var g=audioCtx.createGain();
+    g.gain.setValueAtTime(0.001,t);
+    g.gain.linearRampToValueAtTime(0.26,t+0.12);
+    g.gain.exponentialRampToValueAtTime(0.001,t+1.8);
+    src.connect(f); f.connect(g); g.connect(ambBus||audioCtx.destination);
+    src.start(t); src.stop(t+1.85);
   }catch(e){}
 }
