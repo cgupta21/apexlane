@@ -18,24 +18,32 @@ function fmtTime(s){
 }
 function ordinal(n){ return n+(n===1?'st':n===2?'nd':n===3?'rd':'th'); }
 
-function resetRace(newMode){
+function resetRace(newMode,shared){
+  if(newMode==='online'&&!shared) return;
   mode=newMode;
   clearActors();
   P.dist=0; P.x=0; P.y=0; P.vy=0; P.airborne=false; P.airTime=0; P.pitch=0; P.roll=0; P.rollVel=0; P.suspY=0; P.suspVy=0; P.onRamp=null; P.speed=0; P.steer=0; P.steerAngle=0; P.heading=0; P.slip=0; P.angVel=0; P.kbX=0; P.impactTimer=0; P.nitro=NITRO_MODES[nitroMode].start;
   P.score=0; P.combo=1; P.comboTimer=0; P.shake=0;
   P.boosting=false; P.wasBoosting=false; P.boostTime=0; P.heat=0; P.overheated=false;
-  P.perfectT=0; P.draft=false; P.drifting=false; P.driftTurn=false; P.curv=0; P.lastPos=0; P.railCd=0; eventCd=0;
+  P.perfectT=0; P.draft=false; P.drifting=false; P.driftTurn=false; P.curv=0; P.lastPos=0; P.railCd=0; P.contactCd=0; P.airStart=0; P.stage2=false; eventCd=0;
   P.finished=false; P.finishTime=0; raceTime=0;
-  spawnPickups();
+  acc=0; frame._lastN=null;
+  var random=shared?raceRandom(shared.offer.seed):Math.random;
+  if(shared){
+    var slot=localGridSlot();
+    P.dist=slot.dist; P.x=slot.x;
+    resetRemoteRace(peerGridSlot());
+  }
+  spawnPickups(random);
   spawnRamps();
   if(mode==='single'){
-    spawnTraffic();
+    spawnTraffic(random);
     $('posPlate').style.display='none';
     $('progressWrap').style.display='none';
   }else{
     var botCount=mode==='online'?6:7;
-    spawnBots(botCount);
-    spawnTraffic();
+    spawnBots(botCount,shared?shared.grid.slice(2):null,random);
+    spawnTraffic(random);
     traffic.forEach(function(t){ t.dist+=260; });
     $('posPlate').style.display='';
     $('progressWrap').style.display='';
@@ -43,7 +51,6 @@ function resetRace(newMode){
     P.lastPos=playerPosition();
   }
   if(mode==='online'&&remote.connected){
-    remote.dist=6; remote.txDist=6; remote.x=3.6; remote.tx=3.6; remote.y=0; remote.ty=0; remote.pitch=0; remote.speed=0; remote.finished=false; remote.finishTime=0;
     var rspec=CARS[remote.carIdx]||CARS[0];
     remote.mesh=buildCar(rspec,remote.color||0x1450c8);
     scene.add(remote.mesh);
@@ -51,7 +58,10 @@ function resetRace(newMode){
   $('menu').style.display='none';
   $('hud').classList.add('on');
   if(isTouch) $('touch').classList.add('on');
-  state='countdown'; countdownT=3.6;
+  state='countdown'; countdownT=shared?ONLINE_COUNTDOWN/1000:3.6;
+  lastT=performance.now();
+  $('countdown').textContent=shared?'Ready…':'3';
+  $('countdown').style.color='#fff';
   $('countdown').style.display='block';
   updateHUD();
 }
@@ -106,6 +116,7 @@ function finishRace(){
     html+='<tr'+(r.me?' class="me"':'')+'><td>'+(idx+1)+'</td><td>'+escapeHtml(r.name)+'</td><td>'+(r.finished?fmtTime(r.time):Math.round(r.dist)+' m')+'</td></tr>';
   });
   $('resultsTable').innerHTML=mode==='single'?'':html;
+  $('pauseSheet').classList.remove('open');
   $('finishSheet').classList.add('open');
   $('touch').classList.remove('on');
   if(engineGain) engineGain.gain.value=0;

@@ -10,7 +10,7 @@ function vehicleAhead(dist,x,minDz,maxDz,maxDx){
     if(dz>minDz&&dz<maxDz&&Math.abs(a.x-x)<maxDx&&dz<bestDz){ best=a; bestDz=dz; }
   }
   bots.forEach(scan); traffic.forEach(scan);
-  if(mode==='online'&&remote.connected) scan(remote);
+  if(mode==='online'&&remoteRaceLive(performance.now())) scan(remote);
   return best?{a:best,dz:bestDz}:null;
 }
 function stepActorDynamics(a,dt){
@@ -190,7 +190,7 @@ function botChooseLane(b,diff){
     traffic.forEach(function(t){ hazard(t,false); });
     bots.forEach(function(o){ if(o!==b) hazard(o,false); });
     hazard({dist:P.dist,x:P.x,speed:P.speed},true);
-    if(mode==='online'&&remote.connected) hazard(remote,false);
+    if(mode==='online'&&remoteRaceLive(performance.now())) hazard(remote,false);
     /* attack: sit on the player's shoulder, offset to the open side */
     if(gapToPlayer>4&&gapToPlayer<95){
       var attackX=P.x+(P.x>0?-3.4:3.4);
@@ -467,7 +467,7 @@ function placeActor(a){
   a.mesh.rotation.x=a.pitch||0;
   a.mesh.rotation.z=a.roll||0;
   a.mesh.visible=Math.abs(a.dist-P.dist)<430;
-  spinWheels(a.mesh,a.airborne?a.speed*0.35:a.speed);
+  spinWheels(a.mesh,a.airborne?a.speed*0.35:a.speed,a.steerAngle);
   setFlames(a.mesh,!!a.boosting,false);
 }
 var wheelSpin=0;
@@ -492,7 +492,7 @@ function checkCollisions(){
   var pVx=P.speed*Math.sin(P.heading+P.slip*0.45);
   var maxPX=Math.max(0.5,RAIL_INNER-vehicleHalfExtentX(pSpec.w,pSpec.l,P.heading+P.slip));
   var all=bots.concat(traffic);
-  if(mode==='online'&&remote.connected&&remote.mesh) all=all.concat([remote]);
+  if(mode==='online'&&remote.mesh&&remoteRaceLive(performance.now())) all=all.concat([remote]);
   all.forEach(function(a){
     if(Math.abs((a.y||0)-P.y)>1.15) return; /* one of you is flying over the other */
     var aSpec=a.spec||CARS[a.carIdx||0]||{w:CAR_WID,l:CAR_LEN,mass:1500};

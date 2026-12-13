@@ -1,6 +1,9 @@
 /* ---------------- Online (PeerJS WebRTC) ---------------- */
-var remote={connected:false,mesh:null,name:'Friend',dist:6,x:3.6,y:0,ty:0,pitch:0,speed:0,carIdx:0,color:0x1450c8,finished:false,finishTime:0,dot:null,tx:6,txDist:6};
+var remote={connected:false,mesh:null,name:'Friend',carIdx:0,color:0x1450c8,dot:null};
 var peer=null,conn=null,isHost=false,roomCodeStr='',sendTimer=0;
+var remoteHello=null,onlineRace=null,round=0;
+var ONLINE_COUNTDOWN=3600, ONLINE_POS_MAX_AGE=750, ONLINE_READY_TIMEOUT=10000;
+
 function onlineStatus(msg,cls){
   var el=$('onlineStatus'); el.textContent=msg; el.className='status '+(cls||'');
 }
@@ -11,10 +14,10 @@ function makeCode(){
 }
 function updateLobby(){
   var rows='<li>'+escapeHtml(playerName())+' <span>'+(isHost?'Host · You':'You')+'</span></li>';
-  if(remote.connected) rows+='<li>'+escapeHtml(remote.name)+' <span>Connected</span></li>';
-  else rows+='<li style="color:var(--muted)">Waiting for friend… <span>Bots fill the grid</span></li>';
+  if(remoteHello) rows+='<li>'+escapeHtml(remote.name)+' <span>Ready</span></li>';
+  else rows+='<li style="color:var(--muted)">Waiting for friend…</li>';
   $('lobbyList').innerHTML=rows;
-  $('btnStartOnline').disabled=!isHost;
+  $('btnStartOnline').disabled=!isHost||!remoteHello||!!onlineRace;
   $('btnStartOnline').textContent=isHost?'Start race':'Waiting for host…';
 }
 function showLobby(code){
@@ -27,90 +30,327 @@ function sendNet(obj){
   if(conn&&conn.open){ try{ conn.send(obj); }catch(e){} }
 }
 function myHello(){
-  return {t:'hello',name:playerName(),carIdx:selCar,color:CARS[selCar].colors[selColor],road:roadType};
+  return {t:'hello',name:playerName(),carIdx:selCar,color:CARS[selCar].colors[selColor]};
+}
+function validDriver(d){
+  return !!d&&Number.isInteger(d.carIdx)&&!!CARS[d.carIdx]&&CARS[d.carIdx].colors.includes(d.color);
+}
+
+/* Two drivers share row zero. Three bot rows leave room for the full
+   footprint of even the longest car. Both lanes are clear of the rails. */
+function onlineGrid(){
+  var width=Math.max.apply(null,CARS.map(function(c){ return c.w; }));
+  var length=Math.max.apply(null,CARS.map(function(c){ return c.l; }));
+  var lane=width/2+1.2,row=length+3;
+  return Array.from({length:8},function(_,i){
+    return {x:i%2?lane:-lane,dist:Math.floor(i/2)*row};
+  });
+}
+function raceRandom(seed){
+  return function(){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return seed/4294967296;
+  };
+}
+function validOffer(d){
+  return Number.isSafeInteger(d.round)&&d.round>round&&typeof d.id==='string'&&d.id.length<=64&&d.id.length>0
+    &&(d.road==='straight'||d.road==='snake')&&typeof d.difficulty==='string'&&Object.hasOwn(DIFFS,d.difficulty)
+    &&typeof d.nitro==='string'&&Object.hasOwn(NITRO_MODES,d.nitro)&&Number.isInteger(d.seed)&&d.seed>=0&&d.seed<=0xffffffff
+    &&Number.isFinite(d.sentAt)&&validDriver(d.host)&&validDriver(d.guest);
+}
+function resetRemoteRace(slot){
+  Object.assign(remote,{dist:slot.dist,txDist:slot.dist,x:slot.x,tx:slot.x,y:0,ty:0,
+    pitch:0,tPitch:0,roll:0,tRoll:0,leanY:0,tYaw:0,steerAngle:0,tSteer:0,
+    vx:0,speed:0,boosting:false,airborne:false,finished:false,finishTime:0});
+}
+function prepareOnlineRace(offer){
+  if(onlineRace) clearTimeout(onlineRace.timeout);
+  round=offer.round;
+  onlineRace={id:offer.id,offer:offer,grid:onlineGrid(),goAt:null,seq:0,lastSeq:0,
+    lastPosition:null,tracking:false,timeout:null};
+  var localDriver=isHost?offer.host:offer.guest;
+  var friend=isHost?offer.guest:offer.host;
+  remote.carIdx=friend.carIdx; remote.color=friend.color;
+  var color=CARS[localDriver.carIdx].colors.indexOf(localDriver.color);
+  if(selCar!==localDriver.carIdx||selColor!==color){
+    selCar=localDriver.carIdx; selColor=color; setPlayerCar();
+  }
+  difficulty=offer.difficulty; nitroMode=offer.nitro;
+  setRoadType(offer.road);
+  ['diff','nitro'].forEach(function(option){
+    document.querySelectorAll('#'+option+'Pick button').forEach(function(button){
+      button.classList.toggle('on',button.dataset[option]===(option==='diff'?difficulty:nitroMode));
+    });
+  });
+  resetRace('online',onlineRace);
+  $('onlineSheet').classList.remove('open');
+  $('pauseSheet').classList.remove('open');
+  $('finishSheet').classList.remove('open');
+  var active=onlineRace;
+  active.timeout=setTimeout(function(){
+    if(onlineRace===active&&active.goAt===null){
+      sendNet({t:'cancel',id:active.id});
+      returnToOnlineLobby('Race setup timed out. Start again when both players are ready.');
+    }
+  },ONLINE_READY_TIMEOUT);
+}
+function startOnlineRace(){
+  if(!isHost||!remoteHello||!conn||!conn.open) return false;
+  if(onlineRace&&state==='countdown') return false;
+  var values=crypto.getRandomValues(new Uint32Array(3));
+  var offer={t:'start',round:round+1,id:values[0].toString(36)+'-'+values[1].toString(36)+'-'+(round+1),
+    seed:values[2],road:roadType,difficulty:difficulty,nitro:nitroMode,host:myHello(),guest:remoteHello};
+  prepareOnlineRace(offer);
+  offer.sentAt=performance.now();
+  sendNet(offer);
+  return true;
+}
+function requestOnlineRestart(){
+  if(isHost) startOnlineRace();
+  else if(onlineRace&&conn&&conn.open){
+    sendNet({t:'restart',id:onlineRace.id});
+    toast('Restart requested. Waiting for the host.',2);
+  }
+}
+function localGridSlot(){ return onlineRace.grid[isHost?0:1]; }
+function peerGridSlot(){ return onlineRace.grid[isHost?1:0]; }
+function matchesSlot(d,slot){ return d.dist===slot.dist&&d.x===slot.x; }
+function armOnlineCountdown(goAt){
+  onlineRace.goAt=goAt;
+  clearTimeout(onlineRace.timeout);
+  sendTimer=0;
+}
+function sampleOnlineClock(active,sentAt,receivedAt,readyAt,now){
+  if(!Number.isFinite(receivedAt)||!Number.isFinite(readyAt)||readyAt<receivedAt) return;
+  var rtt=Math.max(0,now-sentAt-(readyAt-receivedAt));
+  var offset=((receivedAt-sentAt)+(readyAt-now))/2;
+  if(!active.clock||rtt<active.clock.rtt) active.clock={rtt:rtt,offset:offset};
+  active.samples=(active.samples||0)+1;
+  /* Prefer the least delayed sample so a slow render or queued callback
+     is less likely to be mistaken for a difference between clocks. */
+  if(active.samples<4&&now-active.offer.sentAt<ONLINE_READY_TIMEOUT/2){
+    active.probeAt=performance.now();
+    sendNet({t:'clock',id:active.id,probe:active.samples});
+    return;
+  }
+  var startAt=now+Math.max(200,active.clock.rtt*1.5)+ONLINE_COUNTDOWN;
+  armOnlineCountdown(startAt);
+  active.awaitingAck=true;
+  active.timeout=setTimeout(function(){
+    if(onlineRace!==active) return;
+    sendNet({t:'cancel',id:active.id});
+    returnToOnlineLobby('Your friend did not confirm the countdown. Start again when ready.');
+  },startAt-now-250);
+  sendNet({t:'countdown',id:active.id,goAt:startAt+active.clock.offset});
+}
+function returnToOnlineLobby(message){
+  if(onlineRace) clearTimeout(onlineRace.timeout);
+  onlineRace=null; sendTimer=0;
+  quitToMenu();
+  if(typeof clearAllInputs==='function') clearAllInputs();
+  $('onlineSheet').classList.add('open');
+  if(isHost||remoteHello) showLobby(roomCodeStr);
+  else{
+    $('onlineHome').style.display='';
+    $('onlineLobby').style.display='none';
+    $('joinCode').value=roomCodeStr;
+  }
+  onlineStatus(message,'err');
+}
+function lostConnection(c,message){
+  if(conn!==c) return;
+  conn=null; remote.connected=false; remoteHello=null;
+  try{ c.close(); }catch(e){}
+  if(onlineRace) returnToOnlineLobby(message);
+  else{
+    if(!isHost){
+      $('onlineHome').style.display='';
+      $('onlineLobby').style.display='none';
+    }
+    onlineStatus(message,'err'); updateLobby();
+  }
+}
+function receivePosition(d,now){
+  if(!onlineRace||d.id!==onlineRace.id||!Number.isSafeInteger(d.seq)||d.seq<=onlineRace.lastSeq) return;
+  if(d.phase==='grid'){
+    if(!matchesSlot(d,peerGridSlot())||onlineRace.lastPosition) return;
+    onlineRace.lastSeq=d.seq;
+    return; /* The approved grid already supplies the exact render/physics position. */
+  }
+  if(d.phase!=='race'||onlineRace.goAt===null||!Number.isFinite(d.elapsed)
+    ||d.elapsed<0||now-onlineRace.goAt-d.elapsed>ONLINE_POS_MAX_AGE
+    ||d.elapsed-(now-onlineRace.goAt)>ONLINE_POS_MAX_AGE) return;
+  var fields=['dist','x','y','yaw','pitch','roll','steer','vx','speed','time'];
+  if(!fields.every(function(key){ return Number.isFinite(d[key]); })
+    ||d.speed<0||d.speed>200||Math.abs(d.x)>ROAD_HALF+3||Math.abs(d.y)>200
+    ||d.dist< -30||d.dist>RACE_DIST+500||Math.abs(d.yaw)>Math.PI
+    ||Math.abs(d.pitch)>Math.PI||Math.abs(d.roll)>Math.PI||Math.abs(d.steer)>1
+    ||Math.abs(d.vx)>250||d.time<0) return;
+  onlineRace.lastSeq=d.seq;
+  onlineRace.lastPosition=d;
+}
+function handleOnlineData(d){
+  if(!d||typeof d!=='object') return;
+  if(d.t==='hello'&&validDriver(d)&&!remoteHello){
+    remoteHello={carIdx:d.carIdx,color:d.color};
+    remote.name=(typeof d.name==='string'&&d.name.trim()||'Friend').slice(0,14);
+    onlineStatus(isHost?'Both drivers ready. Start when ready.':'Ready. Waiting for the host.','ok');
+    updateLobby();
+    return;
+  }
+  if(!remoteHello) return;
+  if(d.t==='start'&&!isHost&&validOffer(d)){
+    var receivedAt=performance.now();
+    prepareOnlineRace(d);
+    var slot=localGridSlot();
+    sendNet({t:'ready',id:d.id,dist:slot.dist,x:slot.x,receivedAt:receivedAt,readyAt:performance.now()});
+    return;
+  }
+  if(!onlineRace||d.id!==onlineRace.id) return;
+  var active=onlineRace,now=performance.now();
+  if(d.t==='ready'&&isHost&&active.goAt===null&&!active.samples&&matchesSlot(d,peerGridSlot())){
+    sampleOnlineClock(active,active.offer.sentAt,d.receivedAt,d.readyAt,now);
+  }else if(d.t==='clock'&&!isHost&&active.goAt===null&&Number.isInteger(d.probe)&&d.probe>=1&&d.probe<=3){
+    sendNet({t:'clock-reply',id:active.id,probe:d.probe,receivedAt:now,readyAt:performance.now()});
+  }else if(d.t==='clock-reply'&&isHost&&active.goAt===null&&active.samples&&d.probe===active.samples){
+    sampleOnlineClock(active,active.probeAt,d.receivedAt,d.readyAt,now);
+  }else if(d.t==='countdown-ack'&&isHost&&active.awaitingAck){
+    active.awaitingAck=false;
+    clearTimeout(active.timeout);
+  }else if(d.t==='countdown'&&!isHost&&active.goAt===null&&Number.isFinite(d.goAt)
+    &&d.goAt>now&&d.goAt-now<ONLINE_READY_TIMEOUT){
+    armOnlineCountdown(d.goAt);
+    sendNet({t:'countdown-ack',id:active.id});
+  }else if(d.t==='pos'){
+    receivePosition(d,now);
+  }else if(d.t==='cancel'&&state==='countdown'){
+    returnToOnlineLobby('Race setup canceled. The host can start again.');
+  }else if(d.t==='restart'&&isHost&&state!=='countdown'){
+    toast(remote.name+' requested a restart. Use Restart or Race again.',3);
+  }
 }
 function wireConn(c){
+  if(conn){ c.on('open',function(){ c.close(); }); if(c.open) c.close(); return; }
   conn=c;
+  var openTimer=setTimeout(function(){
+    if(conn===c&&!remoteHello) lostConnection(c,'Connection timed out. Check the code and try again.');
+  },ONLINE_READY_TIMEOUT);
   c.on('open',function(){
+    if(conn!==c) return;
     remote.connected=true;
-    onlineStatus('Connected. '+(isHost?'Press Start race when ready.':'Waiting for the host to start.'),'ok');
+    onlineStatus('Connected. Waiting for driver details…');
     sendNet(myHello());
-    updateLobby(); blip(880,0.15,'triangle',0.12);
+    blip(880,0.15,'triangle',0.12);
   });
   c.on('data',function(d){
-    if(!d||typeof d!=='object') return;
-    if(d.t==='hello'){
-      remote.name=String(d.name||'Friend').slice(0,14);
-      remote.carIdx=clamp(d.carIdx|0,0,CARS.length-1);
-      remote.color=d.color|0;
-      if(!isHost&&d.road) setRoadType(d.road); /* guest races the host's road */
-      updateLobby();
-    }else if(d.t==='start'){
-      if(d.road) setRoadType(d.road);
-      $('onlineSheet').classList.remove('open');
-      resetRace('online');
-      toast('Race vs '+remote.name,2);
-    }else if(d.t==='pos'){
-      remote.txDist=+d.dist||0; remote.tx=+d.x||0; remote.ty=+d.y||0; remote.pitch=+d.pitch||0; remote.speed=+d.speed||0;
-      if(d.finished&&!remote.finished){ remote.finished=true; remote.finishTime=+d.time||raceTime; }
-    }else if(d.t==='bye'){
-      remote.connected=false; onlineStatus('Your friend left the room.','err'); updateLobby();
-    }
+    if(conn!==c) return;
+    if(d&&d.t==='bye'){ lostConnection(c,'Your friend left the room.'); return; }
+    handleOnlineData(d);
+    if(remoteHello) clearTimeout(openTimer);
   });
-  c.on('close',function(){
-    if(remote.connected){ remote.connected=false; onlineStatus('Connection closed. Bots will fill the grid.','err'); updateLobby(); }
-  });
-  c.on('error',function(){ onlineStatus('Connection problem. Check the code and try again.','err'); });
+  c.on('close',function(){ clearTimeout(openTimer); lostConnection(c,'Connection closed. Rejoin the room to start again.'); });
+  c.on('error',function(){ clearTimeout(openTimer); lostConnection(c,'Connection problem. Check the code and try again.'); });
 }
 function destroyPeer(){
   sendNet({t:'bye'});
-  try{ if(conn) conn.close(); }catch(e){}
-  try{ if(peer) peer.destroy(); }catch(e){}
-  peer=null; conn=null; remote.connected=false;
+  var oldConn=conn,oldPeer=peer;
+  peer=null; conn=null; remote.connected=false; remoteHello=null; round=0; sendTimer=0;
+  if(onlineRace) clearTimeout(onlineRace.timeout);
+  onlineRace=null;
+  try{ if(oldConn) oldConn.close(); }catch(e){}
+  try{ if(oldPeer) oldPeer.destroy(); }catch(e){}
 }
-function hostRoom(){
+function watchSignaling(p){
+  p.on('disconnected',function(){
+    if(peer!==p||p.destroyed) return;
+    try{ p.reconnect(); }catch(e){}
+  });
+}
+function hostRoom(retries){
   initAudio();
   if(typeof Peer==='undefined'){ onlineStatus('Online play could not load. You can still race bots.','err'); return; }
   destroyPeer(); isHost=true; roomCodeStr=makeCode();
   onlineStatus('Creating room…');
-  peer=new Peer('nhrx-'+roomCodeStr.toLowerCase());
-  peer.on('open',function(){ showLobby(roomCodeStr); onlineStatus('Room ready. Share the code with your friend.','ok'); });
-  peer.on('connection',function(c){ wireConn(c); });
-  peer.on('error',function(err){
-    if(err&&err.type==='unavailable-id'){ hostRoom(); return; }
+  var p=peer=new Peer('nhrx-'+roomCodeStr.toLowerCase());
+  watchSignaling(p);
+  p.on('open',function(){
+    if(peer!==p) return;
+    showLobby(roomCodeStr);
+    if(!conn) onlineStatus('Room ready. Share the code with your friend.','ok');
+  });
+  p.on('connection',function(c){ if(peer===p) wireConn(c); else c.close(); });
+  p.on('error',function(err){
+    if(peer!==p) return;
+    if(err&&err.type==='unavailable-id'&&(retries||0)<3){ hostRoom((retries||0)+1); return; }
     onlineStatus('Could not create the room ('+(err&&err.type||'network')+'). Check your connection and retry.','err');
   });
 }
 function joinRoom(){
   initAudio();
   var code=($('joinCode').value||'').trim().toUpperCase();
-  if(code.length!==6){ onlineStatus('Enter the 6-letter room code from your friend.','err'); return; }
+  if(!/^[A-Z2-9]{6}$/.test(code)){ onlineStatus('Enter the 6-character room code from your friend.','err'); return; }
   if(typeof Peer==='undefined'){ onlineStatus('Online play could not load. You can still race bots.','err'); return; }
   destroyPeer(); isHost=false; roomCodeStr=code;
   onlineStatus('Joining room '+code+'…');
-  peer=new Peer();
-  peer.on('open',function(){
+  var p=peer=new Peer(), opened=false;
+  watchSignaling(p);
+  p.on('open',function(){
+    if(peer!==p||opened) return;
+    opened=true;
     showLobby(code);
-    wireConn(peer.connect('nhrx-'+code.toLowerCase(),{reliable:true}));
-    setTimeout(function(){
-      if(!remote.connected) onlineStatus('Still connecting… make sure your friend created the room and both of you are online.','err');
-    },9000);
+    wireConn(p.connect('nhrx-'+code.toLowerCase(),{reliable:true}));
   });
-  peer.on('error',function(err){
+  p.on('error',function(err){
+    if(peer!==p) return;
+    if(conn&&!remoteHello) lostConnection(conn,'Could not join. Check the code and retry.');
     onlineStatus('Could not join ('+(err&&err.type||'network')+'). Check the code and retry.','err');
   });
 }
-function updateRemote(dt){
-  if(!remote.connected) return;
-  /* smooth interpolation toward last received position */
-  remote.dist=lerp(remote.dist,remote.txDist,1-Math.pow(0.001,dt));
-  remote.x=lerp(remote.x,remote.tx,1-Math.pow(0.001,dt));
-  remote.y=lerp(remote.y||0,remote.ty||0,1-Math.pow(0.0001,dt));
+function sendOnlinePosition(now){
+  if(!onlineRace||!remote.connected) return;
+  var msg={t:'pos',id:onlineRace.id,seq:++onlineRace.seq};
+  if(state==='countdown'){
+    var slot=localGridSlot();
+    Object.assign(msg,{phase:'grid',dist:slot.dist,x:slot.x});
+  }else{
+    Object.assign(msg,{phase:'race',elapsed:Math.max(0,now-onlineRace.goAt),
+      dist:P.dist,x:P.x,y:P.y+(P.suspY||0),pitch:P.pitch,roll:P.roll,
+      yaw:-(P.heading+P.slip),steer:P.steerAngle,vx:P.speed*Math.sin(P.heading+P.slip*0.45)+P.kbX,
+      speed:P.speed,boosting:P.boosting,airborne:P.airborne,finished:P.finished,time:P.finishTime});
+  }
+  sendNet(msg);
+}
+function remoteRaceLive(now){
+  if(!remote.connected||!onlineRace||!onlineRace.lastPosition) return false;
+  var sample=onlineRace.lastPosition;
+  return onlineRace.tracking&&now-onlineRace.goAt-sample.elapsed<=ONLINE_POS_MAX_AGE;
+}
+function updateRemote(dt,now){
+  if(mode!=='online'||!remote.connected||!onlineRace) return;
+  if(state==='racing'||state==='finished'){
+    var sample=onlineRace.lastPosition;
+    if(sample&&now-onlineRace.goAt-sample.elapsed<=ONLINE_POS_MAX_AGE){
+      var d=sample;
+      /* Snap the first fresh sample (also after a gap) to avoid sweeping
+         a collider across the track from an abandoned render position. */
+      var t=onlineRace.tracking&&d.elapsed-onlineRace.appliedElapsed<=ONLINE_POS_MAX_AGE?1-Math.pow(0.001,dt):1;
+      remote.txDist=d.dist; remote.tx=d.x; remote.ty=d.y;
+      remote.tPitch=d.pitch; remote.tRoll=d.roll; remote.tYaw=d.yaw; remote.tSteer=d.steer;
+      remote.dist=lerp(remote.dist,remote.txDist,t); remote.x=lerp(remote.x,remote.tx,t);
+      remote.y=lerp(remote.y,remote.ty,t); remote.pitch=lerp(remote.pitch,remote.tPitch,t);
+      remote.roll=lerp(remote.roll,remote.tRoll,t); remote.leanY=lerp(remote.leanY,remote.tYaw,t);
+      remote.steerAngle=lerp(remote.steerAngle,remote.tSteer,t);
+      remote.speed=d.speed; remote.vx=d.vx;
+      remote.boosting=d.boosting===true; remote.airborne=d.airborne===true;
+      if(d.finished===true){ remote.finished=true; remote.finishTime=d.time; }
+      onlineRace.appliedElapsed=d.elapsed;
+      onlineRace.tracking=true;
+    }else onlineRace.tracking=false;
+  }
   if(remote.mesh) placeActor(remote);
   sendTimer-=dt;
-  if(sendTimer<=0&&(state==='racing'||state==='countdown')){
+  if(sendTimer<=0&&(state==='countdown'||state==='racing'||(state==='finished'&&P.finished))){
     sendTimer=0.08;
-    sendNet({t:'pos',dist:P.dist,x:P.x,y:P.y,pitch:P.pitch,speed:P.speed,finished:P.finished,time:P.finishTime});
+    sendOnlinePosition(now);
   }
 }
-

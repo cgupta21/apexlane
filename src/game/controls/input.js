@@ -3,7 +3,7 @@ var KEYMAP={KeyW:'gas',ArrowUp:'gas',KeyS:'brake',ArrowDown:'brake',KeyA:'left',
 document.addEventListener('keydown',function(e){
   if(e.target&&e.target.tagName==='INPUT') return;
   initAudio();
-  if(KEYMAP[e.code]){ keys[KEYMAP[e.code]]=true; e.preventDefault(); }
+  if(KEYMAP[e.code]&&!(mode==='online'&&$('pauseSheet').classList.contains('open'))){ keys[KEYMAP[e.code]]=true; e.preventDefault(); }
   if(e.code==='KeyC') cycleCam();
   if(e.code==='KeyP'||e.code==='Escape') togglePause();
   if(e.code==='KeyM') toggleMute();
@@ -87,6 +87,16 @@ function toggleMute(){
   toast(muted?'Sound off':'Sound on',0.9);
 }
 function togglePause(force){
+  if(mode==='online'&&state==='racing'){
+    /* This menu cannot pause the other peer's clock or physics. */
+    clearAllInputs();
+    if(force===true) return;
+    var open=$('pauseSheet').classList.toggle('open');
+    $('pauseInfo').textContent='Online race continues';
+    $('btnEndRun').style.display='none';
+    if(isTouch) $('touch').classList.toggle('on',!open);
+    return;
+  }
   if(state==='racing'||force===true&&state==='racing'){
     state='paused';
     $('pauseInfo').textContent=(mode==='single'?'Free run':'Race')+' · '+(roadType==='snake'?'Winding road':'Straight run')+' · '+(P.dist/1000).toFixed(2)+' km · Score '+Math.floor(P.score).toLocaleString();

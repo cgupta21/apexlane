@@ -84,7 +84,12 @@ function clearActors(){
   ramps.forEach(function(r){ scene.remove(r.mesh); }); ramps=[];
   if(remote.mesh){ scene.remove(remote.mesh); remote.mesh=null; }
 }
-function spawnBots(count){
+/* Only spawn-time randomness is shared online. The AI still reacts
+   to each client's live physics after GO. */
+function spawnRange(random,a,b){ return a+random()*(b-a); }
+function spawnPick(random,list){ return list[Math.floor(random()*list.length)]; }
+function spawnBots(count,slots,random){
+  random=random||Math.random;
   var diff=DIFFS[difficulty];
   /* Legend grid is stacked with fast machinery; Rookie grid is gentler. */
   var specPool=difficulty==='legend'?[1,0,3,1,0,4,3]:difficulty==='pro'?[0,3,1,4,0,2,3]:[4,2,0,3,5,4,2];
@@ -95,34 +100,36 @@ function spawnBots(count){
     var pers=PERSONALITIES[k%PERSONALITIES.length];
     mesh.add(makeNameplate(BOT_NAMES[k%BOT_NAMES.length],pers.trait,BOT_COLORS[k%BOT_COLORS.length]));
     scene.add(mesh);
-    var col=k%2;
+    var slot=slots?slots[k]:{dist:grid[k%grid.length],x:k%2?3.6:-3.6};
     bots.push({
       mesh:mesh,name:BOT_NAMES[k%BOT_NAMES.length],trait:pers.trait,pers:pers,
-      dist:grid[k%grid.length], x:col?3.6:-3.6, vx:0, y:0, vy:0, airborne:false, airTime:0, airStart:0, pitch:0, onRamp:null,
-      speed:0, skill:rand(0.97,1.03), targetX:col?3.6:-3.6,
-      nitro:rand(0.45,0.85), boosting:false, boostCd:rand(1,4),
-      react:rand(diff.react[0],diff.react[1]), think:rand(0,diff.think),
+      dist:slot.dist, x:slot.x, vx:0, y:0, vy:0, airborne:false, airTime:0, airStart:0, pitch:0, onRamp:null,
+      speed:0, skill:spawnRange(random,0.97,1.03), targetX:slot.x,
+      nitro:spawnRange(random,0.45,0.85), boosting:false, boostCd:spawnRange(random,1,4),
+      react:spawnRange(random,diff.react[0],diff.react[1]), think:spawnRange(random,0,diff.think),
       mistakeT:0, draft:false, finished:false, finishTime:0, spec:spec
     });
   }
 }
-function spawnTraffic(){
+function spawnTraffic(random){
+  random=random||Math.random;
   var count=14;
   for(var k=0;k<count;k++){
-    var spec=pick([CARS[2],CARS[3],CARS[4],CARS[5],CARS[0]]);
-    var mesh=buildCar(spec,pick(TRAFFIC_COLORS));
+    var spec=spawnPick(random,[CARS[2],CARS[3],CARS[4],CARS[5],CARS[0]]);
+    var mesh=buildCar(spec,spawnPick(random,TRAFFIC_COLORS));
     scene.add(mesh);
-    var lane=pick(LANES);
-    var t={mesh:mesh,dist:120+k*85+rand(0,40),x:lane,targetX:lane,y:0,vy:0,airborne:false,airTime:0,airStart:0,pitch:0,onRamp:null,
-      speed:rand(16,25),cruise:rand(17,26),passed:false,spec:spec,
-      changeT:rand(3,11),aware:Math.random()<0.55};
+    var lane=spawnPick(random,LANES);
+    var t={mesh:mesh,dist:120+k*85+spawnRange(random,0,40),x:lane,targetX:lane,y:0,vy:0,airborne:false,airTime:0,airStart:0,pitch:0,onRamp:null,
+      speed:spawnRange(random,16,25),cruise:spawnRange(random,17,26),passed:false,spec:spec,
+      changeT:spawnRange(random,3,11),aware:random()<0.55};
     traffic.push(t);
   }
 }
-function spawnPickups(){
+function spawnPickups(random){
+  random=random||Math.random;
   for(var k=0;k<8;k++){
     var mesh=makePickup(); scene.add(mesh);
-    pickups.push({mesh:mesh,dist:170+k*230+rand(0,70),x:pick(LANES),taken:false,spin:rand(0,6)});
+    pickups.push({mesh:mesh,dist:170+k*230+spawnRange(random,0,70),x:spawnPick(random,LANES),taken:false,spin:spawnRange(random,0,6)});
   }
 }
 initHeadLightPool();

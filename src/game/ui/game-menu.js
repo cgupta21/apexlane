@@ -45,13 +45,14 @@ document.querySelectorAll('#nitroPick button').forEach(function(b){
     refreshOptNote(); initAudio(); whoosh(nitroMode==='overdrive');
   });
 });
-function startMode(m){ initAudio(); blip(720,0.1,'triangle',0.1); resetRace(m); }
+function startMode(m){ if(peer) destroyPeer(); initAudio(); blip(720,0.1,'triangle',0.1); resetRace(m); }
 $('btnSingle').addEventListener('click',function(){ startMode('single'); });
 $('btnBots').addEventListener('click',function(){ startMode('bots'); });
 $('btnOnline').addEventListener('click',function(){
   initAudio();
   $('onlineSheet').classList.add('open');
-  $('onlineHome').style.display=''; $('onlineLobby').style.display='none';
+  if(peer&&roomCodeStr&&(isHost||conn)) showLobby(roomCodeStr);
+  else{ $('onlineHome').style.display=''; $('onlineLobby').style.display='none'; }
   onlineStatus('');
 });
 $('btnOnlineClose').addEventListener('click',function(){ $('onlineSheet').classList.remove('open'); });
@@ -63,13 +64,7 @@ $('btnLeaveOnline').addEventListener('click',function(){
   $('onlineHome').style.display=''; $('onlineLobby').style.display='none';
   onlineStatus('Left the room.');
 });
-$('btnStartOnline').addEventListener('click',function(){
-  if(!isHost) return;
-  sendNet({t:'start',road:roadType});
-  $('onlineSheet').classList.remove('open');
-  resetRace('online');
-  toast(remote.connected?'Race vs '+remote.name:'Bots fill the grid',2);
-});
+$('btnStartOnline').addEventListener('click',startOnlineRace);
 $('carPrev').addEventListener('click',function(){ selCar=(selCar+CARS.length-1)%CARS.length; selColor=0; setPlayerCar(); blip(560,0.06); });
 $('carNext').addEventListener('click',function(){ selCar=(selCar+1)%CARS.length; selColor=0; setPlayerCar(); blip(640,0.06); });
 document.querySelectorAll('#envpick button').forEach(function(b){
@@ -81,15 +76,13 @@ $('btnPause').addEventListener('click',function(){ togglePause(); });
 $('btnResume').addEventListener('click',function(){ togglePause(); });
 $('btnEndRun').addEventListener('click',function(){ $('pauseSheet').classList.remove('open'); finishRace(); });
 $('btnRestart').addEventListener('click',function(){
-  $('pauseSheet').classList.remove('open');
-  if(mode==='online'&&isHost) sendNet({t:'start',road:roadType});
-  resetRace(mode);
+  if(mode==='online') requestOnlineRestart();
+  else{ $('pauseSheet').classList.remove('open'); resetRace(mode); }
 });
 $('btnQuit').addEventListener('click',function(){ if(mode==='online') destroyPeer(); quitToMenu(); });
 $('btnAgain').addEventListener('click',function(){
-  $('finishSheet').classList.remove('open');
-  if(mode==='online'&&isHost) sendNet({t:'start',road:roadType});
-  resetRace(mode);
+  if(mode==='online') requestOnlineRestart();
+  else{ $('finishSheet').classList.remove('open'); resetRace(mode); }
 });
 $('btnFinishMenu').addEventListener('click',function(){ if(mode==='online') destroyPeer(); quitToMenu(); });
 document.addEventListener('pointerdown',function(){ initAudio(); },{once:true});

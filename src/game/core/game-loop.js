@@ -6,17 +6,23 @@ function frame(now){
   try{
     var dt=Math.min((now-lastT)/1000,0.1); lastT=now;
     if(state==='countdown'){
-      countdownT-=dt;
-      var n=Math.ceil(countdownT-0.6);
+      var goAt=mode==='online'?onlineRace.goAt:null;
+      var waiting=mode==='online'&&(goAt===null||onlineRace.awaitingAck&&now>=goAt);
+      if(mode==='online') countdownT=waiting?ONLINE_COUNTDOWN/1000:(goAt-now)/1000;
+      else countdownT-=dt;
+      var n=mode==='online'?Math.ceil(countdownT):Math.ceil(countdownT-0.6);
       var cd=$('countdown');
-      if(countdownT>0.6){ cd.textContent=n; }
-      else if(countdownT>0){ cd.textContent='GO'; cd.style.color='#7ee08a'; }
+      if(waiting){ cd.textContent='Ready…'; }
+      else if(n>0){ cd.textContent=Math.min(3,n); }
+      else if(mode!=='online'&&countdownT>0){ cd.textContent='GO'; cd.style.color='#7ee08a'; }
       else{
-        cd.style.display='none'; cd.style.color='#fff';
+        cd.textContent='GO'; cd.style.color='#7ee08a';
+        if(mode==='online') dt=Math.min(dt,Math.max(0,-countdownT));
+        else{ cd.style.display='none'; cd.style.color='#fff'; }
         state='racing'; blip(1046,0.3,'triangle',0.16);
         toast(roadType==='snake'?'Winding road: drift the turns, mind the rail':(mode==='single'?'Free run: grab canisters, burn nitro':DIFFS[difficulty].label+' rivals will not wait for you'),2.2);
       }
-      if(n!==frame._lastN&&n>=1&&n<=3){ frame._lastN=n; blip(440,0.14,'square',0.08); }
+      if(!waiting&&n!==frame._lastN&&n>=1&&n<=3){ frame._lastN=n; blip(440,0.14,'square',0.08); }
       /* revving allowed, no movement */
       P.speed=0;
       bots.forEach(placeActor); traffic.forEach(placeActor);
@@ -25,9 +31,11 @@ function frame(now){
         p.mesh.position.set(cpt.x,0,cpt.z);
         p.mesh.visible=Math.abs(p.dist-P.dist)<430;
       });
-      if(remote.mesh) placeActor(remote);
+      if(state==='countdown') updateRemote(dt,now);
     }
     if(state==='racing'){
+      if(mode==='online'&&now-onlineRace.goAt>=600) $('countdown').style.display='none';
+      updateRemote(dt,now);
       acc+=dt;
       var guard=0;
       while(acc>=STEP&&guard<14){
@@ -42,14 +50,14 @@ function frame(now){
       if(guard>=14) acc=0; /* drop backlog instead of spiralling */
       if(eventCd>0) eventCd-=dt;
       P.score+=P.speed*dt*0.6*(P.boosting?(P.stage2?3:2):1);
-      updateRemote(dt);
       if(mode!=='single'&&!P.finished&&P.dist>=RACE_DIST){
         P.finished=true; P.finishTime=raceTime;
-        sendNet({t:'pos',dist:P.dist,x:P.x,y:P.y,pitch:P.pitch,speed:P.speed,finished:true,time:P.finishTime});
+        sendOnlinePosition(now);
         finishRace();
       }
       updateHUD();
     }
+    if(state==='finished') updateRemote(dt,now);
     if(toastTimer>0){ toastTimer-=dt; if(toastTimer<=0) $('toast').style.opacity='0'; }
     updateFlames(dt);
     updateSmoke(dt);
