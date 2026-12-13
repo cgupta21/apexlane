@@ -21,6 +21,7 @@ const sections = [
   "core/camera.js",
   "core/game-loop.js",
   "controls/input.js",
+  "controls/tilt-steering.js",
   "ui/game-menu.js",
   "core/boot.js"
 ];

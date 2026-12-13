@@ -5,6 +5,7 @@ function frame(now){
   requestAnimationFrame(frame);
   try{
     var dt=Math.min((now-lastT)/1000,0.1); lastT=now;
+    if(typeof tiltSteering!=='undefined'&&tiltSteering) tiltSteering.update(performance.now());
     if(state==='countdown'){
       var goAt=mode==='online'?onlineRace.goAt:null;
       var waiting=mode==='online'&&(goAt===null||onlineRace.awaitingAck&&now>=goAt);

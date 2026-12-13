@@ -42,6 +42,7 @@
 <section class="cinema-detail" aria-label="Menu options" hidden>
 <button type="button" class="cinema-back" data-go="home">‹ &nbsp; MAIN MENU</button>
 <h2 id="cinemaHeading" tabindex="-1">Race setup</h2>
+<button type="button" class="mobile-steering-link" data-go="steering">Mobile steering</button>
 <div class="cinema-race" hidden><div class="roadpick-label"><span>Select road</span><small>Pick your road first, then choose a mode below.</small></div>
     <div class="roadpick" id="roadPick" role="group" aria-label="Select road type">
       <button type="button" class="roadcard on" data-road="straight" aria-pressed="true">
@@ -76,6 +77,41 @@
       <button class="arrow" id="carNext" aria-label="Next car">›</button>
     </div></div>
 <div class="cinema-settings" hidden><div class="cinema-label">DRIVING CONTROLS</div><div class="controls-note"><b>W A S D / Arrows</b> drive &nbsp;·&nbsp; <b>Space / N</b> hold for nitro &nbsp;·&nbsp; <b>Shift</b> drift the turns &nbsp;·&nbsp; Hit the yellow ramps fast to jump &nbsp;·&nbsp; Draft rivals and grab blue canisters to refill &nbsp;·&nbsp; <b>C</b> camera &nbsp;·&nbsp; <b>P</b> pause</div><div class="controls-note mobile-controls-note">Hold <b>Gas</b> while steering. Use <b>Drift</b> in turns, <b>Nitro</b> to boost, or <b>Pause</b> for race options.</div><p>These race settings also apply to Play and Multiplayer. Change time of day using the selector above.</p></div>
+<section class="cinema-steering" aria-label="Mobile steering settings" hidden>
+  <label class="steering-mode">Steering mode
+    <select id="steeringMode" aria-describedby="steeringStatus">
+      <option value="touch">Touch</option>
+      <option value="gyro">Gyroscope</option>
+      <option value="hybrid">Hybrid</option>
+    </select>
+  </label>
+  <p id="steeringStatus" role="status">Touch steering active.</p>
+  <div class="steering-actions">
+    <button type="button" class="btn primary" id="steeringEnable" hidden>Enable tilt</button>
+    <button type="button" class="btn" id="steeringCalibrate" disabled>Recalibrate</button>
+  </div>
+  <div id="steeringTuning" hidden>
+    <label class="steering-slider" for="tilt-sensitivity">Sensitivity
+      <input type="range" id="tilt-sensitivity" min="0.5" max="2" step="0.1" value="1">
+      <output id="tilt-sensitivity-value" for="tilt-sensitivity">1×</output>
+    </label>
+    <details class="tilt-advanced">
+      <summary>Advanced tilt settings</summary>
+      <label class="steering-slider" for="tilt-deadZone">Dead zone
+        <input type="range" id="tilt-deadZone" min="0" max="10" step="1" value="3">
+        <output id="tilt-deadZone-value" for="tilt-deadZone">3°</output>
+      </label>
+      <label class="steering-slider" for="tilt-smoothing">Smoothing
+        <input type="range" id="tilt-smoothing" min="20" max="140" step="5" value="55">
+        <output id="tilt-smoothing-value" for="tilt-smoothing">55 ms</output>
+      </label>
+      <label class="steering-slider" for="tilt-limit">Maximum steer
+        <input type="range" id="tilt-limit" min="40" max="100" step="5" value="100">
+        <output id="tilt-limit-value" for="tilt-limit">100%</output>
+      </label>
+    </details>
+  </div>
+</section>
 </section></main>
 <button type="button" class="cinema-vehicle" data-go="garage" aria-label="Open garage"><span>SELECTED VEHICLE ↗</span><strong id="cinemaVehicleName">Apex GT</strong><small id="cinemaVehicleKind">Supercar</small></button>
 <div class="cinema-footer">APEXLANE</div>
@@ -150,7 +186,7 @@
   <div class="card">
     <h2>Paused</h2>
     <p id="pauseInfo">Take a breath.</p>
-    <div class="row"><button class="btn primary" id="btnResume">Resume</button></div>
+    <div class="row"><button class="btn primary" id="btnResume">Resume</button><button class="btn" type="button" id="pauseSteeringCalibrate" hidden>Recalibrate tilt</button></div>
     <div class="row"><button class="btn" id="btnEndRun" style="display:none">End run</button><button class="btn" id="btnRestart">Restart</button><button class="btn" id="btnQuit">Main menu</button></div>
   </div>
 </div>

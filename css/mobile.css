@@ -289,3 +289,52 @@ html[data-mobile] {
   [data-mobile] #menu[data-view="settings"] .cinema-settings { margin-top: 4px; padding-top: 4px; }
   [data-mobile] #menu .controls-note { margin-top: 3px; line-height: 1.35; }
 }
+
+/* Mobile steering preferences use the Settings panel and leave the HUD grid intact. */
+#menu .mobile-steering-link { display: none; }
+[data-mobile] #menu[data-view="settings"] .cinema-detail { grid-template-columns: auto minmax(0,1fr) auto; }
+[data-mobile] #menu[data-view="settings"] .mobile-steering-link {
+  display: block;
+  background: #24241e;
+  color: #dfc07d;
+  border: 1px solid #dfc07d66;
+  border-radius: 3px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+[data-mobile] #menu .cinema-steering { grid-column: 1 / -1; min-width: 0; }
+#menu .steering-mode { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; }
+#menu .steering-mode select {
+  min-height: 44px;
+  min-width: 120px;
+  padding: 3px 8px;
+  background: #24241e;
+  color: #f4f1e9;
+  border: 1px solid #dfc07d66;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 16px;
+}
+#steeringStatus { margin: 5px 0; font-size: 12px; line-height: 1.3; color: #dfc07d; }
+#menu .steering-actions { display: flex; gap: 6px; }
+#menu .steering-actions .btn { min-height: 44px; padding: 4px 8px; font-size: 13px; }
+#menu .steering-actions .btn.primary { background: #dfc07d; color: #10100e; }
+#menu .steering-slider {
+  display: grid;
+  grid-template-columns: 88px minmax(60px,1fr) 54px;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  font-size: 13px;
+  font-weight: 650;
+}
+#menu .steering-slider input { width: 100%; margin: 0; accent-color: #dfc07d; }
+#menu .steering-slider output { text-align: right; color: #dfc07d; font-variant-numeric: tabular-nums; }
+#menu .tilt-advanced summary {
+  min-height: 40px;
+  padding: 9px 0;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+}
+[data-mobile] #touch.gyro-only .tgroup:first-child { visibility: hidden; }

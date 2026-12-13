@@ -38,6 +38,7 @@ function releaseTouch(pointer){
   updateAction(btn.dataset.k);
 }
 function clearAllInputs(){
+  if(typeof tiltSteering!=='undefined'&&tiltSteering) tiltSteering.clear();
   activeKeys.clear();
   var pointers=Array.from(touchPointers);
   touchPointers.clear();

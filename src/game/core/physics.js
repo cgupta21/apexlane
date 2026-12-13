@@ -86,6 +86,7 @@ function updatePlayer(dt){
   if(P.impactTimer>0) P.impactTimer=Math.max(0,P.impactTimer-dt);
   var traction=1-clamp(P.impactTimer*0.55,0,0.7);
   var steerIn=(keys.left?-1:0)+(keys.right?1:0);
+  if(typeof tiltSteering!=='undefined'&&tiltSteering) steerIn=tiltSteering.steer(dt,steerIn,keys.left||keys.right);
   var steerRate=steerIn!==0?16:13;
   P.steer=lerp(P.steer,steerIn,1-Math.exp(-steerRate*dt));
   var maxSteerAngle=lerp(0.38,0.09,clamp((P.speed-8)/70,0,1))*(0.85+spec.grip*0.15)*(keys.drift?1.25:1)*traction;

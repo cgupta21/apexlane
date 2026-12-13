@@ -37,7 +37,7 @@
 | :--- | :--- | :--- |
 | **Accelerate** | `W` / `↑` | On-screen gas pedal |
 | **Brake** | `S` / `↓` | On-screen brake pedal |
-| **Steer Left / Right** | `A` / `D` or `←` / `→` | On-screen steer buttons |
+| **Steer Left / Right** | `A` / `D` or `←` / `→` | On-screen arrows or phone tilt |
 | **Nitro** | `Space` / `N` | On-screen nitro button |
 | **Drift** | `Shift` | On-screen drift button |
 | **Cycle Camera** | `C` (Chase / Low / Hood) | — |
@@ -45,6 +45,18 @@
 | **Pause** | `P` / `Esc` | — |
 
 On-screen touch controls appear automatically on touch-capable devices, with a landscape orientation prompt in portrait mode, a mobile fullscreen toggle, and a compact landscape HUD. (Responsive layout and touch bindings are implemented; real-device mobile playtesting has not been verified in this environment.)
+
+### Mobile steering
+
+In landscape, open **Settings → Mobile steering**.
+
+- **Touch** (default): steer with the on-screen arrows.
+- **Gyroscope**: tilt the phone to steer. The arrows hide while calibrated motion input is available and return if it stops.
+- **Hybrid**: tilt to steer and hold either arrow to override tilt.
+
+If the browser asks, tap **Enable tilt** and grant motion access. Hold the phone in your normal playing position while it calibrates. Use **Recalibrate** after changing your grip, or **Recalibrate tilt** in the pause menu and then resume. Adjust **Sensitivity** or open **Advanced tilt settings** for the dead zone, smoothing and maximum steering. These settings are saved in this browser. Motion readings are used locally and are neither saved nor sent to other players.
+
+Tilt needs a secure context (HTTPS or trusted localhost) and browser access to motion sensors. If access is unavailable or a reading is invalid or stale, Touch remains available. Some browsers send orientation readings only when the phone moves. A fresh usable reading restores tilt. Gas, brake, nitro and drift remain touch controls in all three modes.
 
 ## Local Development
 
@@ -64,11 +76,19 @@ After editing files in `src/game/`, regenerate `js/game.bundle.js` (requires Nod
 npm run build
 ```
 
-Run the physics regression suite:
+Run the focused Node.js regressions:
 
 ```sh
 node tests/physics-regression.mjs
+node tests/multiplayer-regression.mjs
+node tests/tilt-regression.mjs
 ```
+
+With Playwright and a browser installed, run `node tests/mobile-regression.mjs`
+for mobile layout, touch input, and simulated motion tests. Set
+`APEXLANE_ENGINE=webkit` for WebKit or `APEXLANE_PLAYWRIGHT` to point to an existing
+Playwright installation's `index.mjs`. Browser emulation does not verify a phone's
+physical sensors or native permission prompt.
 
 ## Project Structure
 
