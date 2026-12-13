@@ -168,7 +168,11 @@ html[data-mobile] {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
 }
-[data-mobile] #menu .mode { min-height: 44px; min-width: 0; padding: 5px 8px; }
+[data-mobile] #menu .mode { min-height: 36px; min-width: 0; padding: 4px 7px; }
+[data-mobile] #menu .mode b { font-size: 12px; }
+[data-mobile] #menu .mode small { display: none; }
+[data-mobile] #menu[data-view="play"] .modes { gap: 4px; }
+[data-mobile] #menu[data-view="play"] .options .optgroup:nth-child(3) { display: none; }
 [data-mobile] #menu .garage { margin-top: 4px; }
 [data-mobile] #menu .garage .arrow { min-height: 44px; width: 38px; }
 [data-mobile] #menu .stats { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 8px; }
@@ -305,8 +309,17 @@ html[data-mobile] {
   font-size: 12px;
 }
 [data-mobile] #menu .cinema-steering { grid-column: 1 / -1; min-width: 0; }
-[data-mobile] #menu .cinema-settings > p,
+[data-mobile] #menu .car-roster { display: none; }
+[data-mobile] #menu .roadpick-label { display: none; }
+[data-mobile] #menu #trackPick button { min-height: 24px; font-size: 10px; padding: 2px 4px; }
+[data-mobile] #menu:is([data-view="play"],[data-view="settings"]) .roadcard { min-height: 34px; padding: 4px 6px; }
+[data-mobile] #menu:is([data-view="play"],[data-view="settings"]) .seg button { min-height: 28px; }
+[data-mobile] #menu:is([data-view="play"],[data-view="settings"]) .options { margin-bottom: 3px; gap: 3px 6px; }
+[data-mobile] #menu[data-view="settings"] .cinema-race > .optgroup { display: none; }
+[data-mobile] #menu .settings-foot,
 [data-mobile] #menu[data-view="settings"] .optnote { display: none; }
+[data-mobile] #menu .settings-tabs { margin-bottom: 4px; }
+[data-mobile] #menu .settings-tabs button { min-height: 30px; font-size: 11px; }
 [data-mobile] #menu .cinema-settings .controls-note.mobile-controls-note { font-size: 11px; line-height: 1.25; margin: 2px 0; }
 [data-mobile] #menu .gfx-details { margin-top: 2px !important; }
 [data-mobile] #menu .gfx-details summary { font-size: 10px; line-height: 1.2; }

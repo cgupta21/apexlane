@@ -77,6 +77,18 @@ function updateGarageUI(){
     b.addEventListener('click',function(){ selColor=idx; setPlayerCar(); blip(660,0.05); });
     sw.appendChild(b);
   });
+  var roster=$('carRoster');
+  if(roster){
+    roster.innerHTML='';
+    CARS.forEach(function(car,idx){
+      var rb=document.createElement('button');
+      rb.type='button';
+      rb.className=idx===selCar?'on':'';
+      rb.textContent=car.name;
+      rb.addEventListener('click',function(){ selCar=idx; selColor=0; setPlayerCar(); blip(620,0.06); });
+      roster.appendChild(rb);
+    });
+  }
 }
 
 /* bots + traffic pools */
@@ -125,6 +137,7 @@ function spawnBots(count,slots,random){
     scene.add(mesh);
     var slot=slots?slots[k]:{dist:grid[k%grid.length],x:k%2?3.6:-3.6};
     bots.push({
+      id:k,
       mesh:mesh,name:BOT_NAMES[k%BOT_NAMES.length],trait:pers.trait,pers:pers,
       dist:slot.dist, x:slot.x, vx:0, y:0, vy:0, airborne:false, airTime:0, airStart:0, pitch:0, onRamp:null,
       speed:0, skill:spawnRange(random,0.97,1.03), targetX:slot.x,

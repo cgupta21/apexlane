@@ -42,18 +42,23 @@ function frame(now){
       while(acc>=STEP&&guard<14){
         raceTime+=STEP;
         updatePlayer(STEP);
-        updateBots(STEP);
+        if(mode!=='online'||isHost) updateBots(STEP);
         updateTraffic(STEP);
         updatePickups(STEP);
         checkCollisions();
+        if(mode==='elimination'&&state==='racing'){
+          elimTimer-=STEP;
+          if(elimTimer<=0){ elimTimer+=30; eliminateLastRacer(); }
+        }
         acc-=STEP; guard++;
       }
       if(guard>=14) acc=0; /* drop backlog instead of spiralling */
       if(eventCd>0) eventCd-=dt;
       P.score+=P.speed*dt*0.6*(P.boosting?(P.stage2?3:2):1);
-      if(mode!=='single'&&!P.finished&&P.dist>=RACE_DIST){
+      var gmNow=GAME_MODES[mode];
+      if(gmNow&&!gmNow.endless&&!P.finished&&P.dist>=activeRaceDist()){
         P.finished=true; P.finishTime=raceTime;
-        sendOnlinePosition(now);
+        if(mode==='online') sendOnlinePosition(now);
         finishRace();
       }
       updateHUD();
@@ -79,12 +84,8 @@ function frame(now){
         fpsFrames=0; fpsTimer=now;
       }
     }
-    /* engine sound follows speed */
-    if(engineGain&&audioCtx){
-      var target=(state==='racing'&&!muted)?0.028+clamp(P.speed/90,0,1)*0.05:0;
-      engineGain.gain.value=lerp(engineGain.gain.value,target,0.12);
-      engineOsc.frequency.value=55+P.speed*2.6+(keys.gas?14:0)+(P.boosting?36:0);
-    }
+    /* engine, spatial opponent, SFX & environmental audio */
+    if(typeof updateAudio==='function') updateAudio(dt);
   }catch(err){
     var b=$('errbox'); b.style.display='block';
     b.textContent='The game hit a problem: '+err.message+'. Reloading usually fixes it.';

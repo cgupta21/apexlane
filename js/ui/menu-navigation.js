@@ -5,6 +5,12 @@
  function show(view,focus){
   if(!['home','play','multi','garage','settings','steering'].includes(view)||view==='steering'&&!document.documentElement.hasAttribute('data-mobile'))return;
   menu.dataset.view=view; nav.hidden=view!=='home'; detail.hidden=view==='home'; race.hidden=view!=='play'&&view!=='multi'&&view!=='settings'; garage.hidden=view!=='garage'; settings.hidden=view!=='settings'; steering.hidden=view!=='steering';
+  if(view==='settings'){
+    var activeTab=settings.querySelector('#settingsTabs button.on');
+    var tab=activeTab?activeTab.dataset.stab:'gameplay';
+    race.hidden=tab!=='gameplay';
+    settings.querySelectorAll('.settings-pane').forEach(function(p){ p.hidden=p.dataset.spane!==tab; });
+  }
   back.dataset.go=view==='steering'?'settings':'home';
   back.textContent=view==='steering'?'‹   SETTINGS':'‹   MAIN MENU';
   heading.textContent={home:'Main menu',play:'Race setup',multi:'Multiplayer',garage:'Garage',settings:'Settings',steering:'Mobile steering'}[view]; detail.scrollTop=0;

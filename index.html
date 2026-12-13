@@ -43,7 +43,7 @@
 <button type="button" class="cinema-back" data-go="home">‹ &nbsp; MAIN MENU</button>
 <h2 id="cinemaHeading" tabindex="-1">Race setup</h2>
 <button type="button" class="mobile-steering-link" data-go="steering">Mobile steering</button>
-<div class="cinema-race" hidden><div class="roadpick-label"><span>Select road</span><small>Pick your road first, then choose a mode below.</small></div>
+<div class="cinema-race" hidden><div class="optgroup" style="margin-bottom:8px"><span>Track</span><div class="seg" id="trackPick" role="group" aria-label="Select track"><button type="button" data-track="horizon" class="on">Horizon</button><button type="button" data-track="metro">Metro</button><button type="button" data-track="canyon">Canyon</button><button type="button" data-track="alpine">Alpine</button></div></div><div class="roadpick-label"><span>Select road</span><small>Pick your road first, then choose a mode below.</small></div>
     <div class="roadpick" id="roadPick" role="group" aria-label="Select road type">
       <button type="button" class="roadcard on" data-road="straight" aria-pressed="true">
         <svg viewBox="0 0 64 36" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M4 8 H60" opacity=".45"/><path d="M4 28 H60" opacity=".45"/><path d="M4 18 H60" stroke-dasharray="9 7"/></svg>
@@ -60,11 +60,17 @@
       <div class="optgroup"><span>Nitro</span><div class="seg" id="nitroPick" role="group" aria-label="Nitro type">
         <button data-nitro="street">Street</button><button data-nitro="pro" class="on">Pro</button><button data-nitro="overdrive">Overdrive</button>
       </div></div>
+      <div class="optgroup"><span>Distance</span><div class="seg" id="distPick" role="group" aria-label="Race distance">
+        <button type="button" data-dist="3000" class="on">3 km</button><button type="button" data-dist="5000">5 km</button><button type="button" data-dist="10000">10 km</button>
+      </div></div>
       <div class="optnote" id="optNote"><b>Straight run</b> is the classic expressway. Pick <b>Winding Road</b> for serpentine turns you drift through. <b>Legend bots</b> hunt your slipstream and defend their line.</div>
     </div><div class="modes">
-      <button class="mode primary" id="btnSingle"><span class="tag">Single player</span><b>Free Run</b><small>Endless traffic and jump ramps. Near misses, drifts and long air time charge your boost.</small></button>
-      <button class="mode" id="btnBots"><span class="tag">Multiplayer · Bots</span><b>Race vs Bots</b><small>Trained rivals that draft, block, overtake and burn nitro to beat you.</small></button>
-      <button class="mode" id="btnOnline"><span class="tag">Multiplayer · Online</span><b>Play with Friends</b><small>Create a room, share the code, race a friend live. Trained bots fill the grid.</small></button>
+      <button class="mode primary" id="btnSingle"><span class="tag">Solo</span><b>Free Run</b><small>Endless highway, civilian traffic &amp; jump ramps</small></button>
+      <button class="mode" id="btnBots"><span class="tag">AI Rivals</span><b>Classic Race</b><small>7 distinct AI racers, 3 km sprint</small></button>
+      <button class="mode" id="btnTimeTrial"><span class="tag">Solo · Clock</span><b>Time Trial</b><small>Beat your personal best over 3, 5 or 10 km</small></button>
+      <button class="mode" id="btnElimination"><span class="tag">Knockout</span><b>Elimination</b><small>Last-place racer knocked out every 30s</small></button>
+      <button class="mode" id="btnDriftChallenge"><span class="tag">Winding · Drift</span><b>Drift Challenge</b><small>Chain corners &amp; multipliers over 3, 5 or 10 km</small></button>
+      <button class="mode" id="btnOnline"><span class="tag">PeerJS WebRTC</span><b>Play with Friends</b><small>Private 6-letter room · 1v1 + 6 AI rivals</small></button>
     </div></div>
 <div class="cinema-garage" hidden><div class="cinema-label">SELECT VEHICLE</div><div class="garage">
       <button class="arrow" id="carPrev" aria-label="Previous car">‹</button>
@@ -75,23 +81,52 @@
       </div>
       <div class="swatches" id="swatches" role="group" aria-label="Paint colour"></div>
       <button class="arrow" id="carNext" aria-label="Next car">›</button>
-    </div></div>
-<div class="cinema-settings" hidden><div class="cinema-label">DRIVING CONTROLS</div><div class="controls-note"><b>W A S D / Arrows</b> drive &nbsp;·&nbsp; <b>Space / N</b> tap for nitro &nbsp;·&nbsp; <b>Shift</b> drift the turns &nbsp;·&nbsp; Hit the yellow ramps fast to jump &nbsp;·&nbsp; Draft rivals and grab blue canisters to refill &nbsp;·&nbsp; <b>C</b> camera &nbsp;·&nbsp; <b>P</b> pause</div><div class="controls-note mobile-controls-note">Hold <b>Gas</b> while steering. Tap <b>Nitro</b> to activate boost, use <b>Drift</b> in turns, or <b>Pause</b> for race options.</div><p>These race settings also apply to Play and Multiplayer. Change time of day using the selector above.</p>
-<details class="gfx-details" id="gfxSettings" style="margin-top:8px">
-  <summary class="cinema-label" style="cursor:pointer">GRAPHICS &amp; PERFORMANCE</summary>
-  <div class="options" style="margin-top:6px;padding-top:6px">
-    <div class="optgroup"><span>Quality</span><div class="seg" id="gfxQualPick" role="group" aria-label="Graphics quality">
-      <button type="button" data-gfxq="low">Low</button><button type="button" data-gfxq="medium">Medium</button><button type="button" data-gfxq="high">High</button><button type="button" data-gfxq="auto">Auto</button>
-    </div></div>
-    <div class="optgroup"><span>FPS Limit</span><div class="seg" id="gfxFpsPick" role="group" aria-label="Frame rate limit">
-      <button type="button" data-gfxfps="30">30</button><button type="button" data-gfxfps="60">60</button><button type="button" data-gfxfps="0">Unlimited</button>
-    </div></div>
-    <div class="optgroup"><span>FPS Counter</span><div class="seg" id="gfxShowFpsPick" role="group" aria-label="Show FPS counter">
-      <button type="button" data-gfxsfps="0">Off</button><button type="button" data-gfxsfps="1">On</button>
-    </div></div>
+    </div><div id="carRoster" class="car-roster" role="group" aria-label="Vehicle roster"></div></div>
+<div class="cinema-settings" hidden>
+  <div class="seg settings-tabs" id="settingsTabs" role="tablist" aria-label="Settings sections">
+    <button type="button" role="tab" data-stab="gameplay" class="on" aria-selected="true">Gameplay</button>
+    <button type="button" role="tab" data-stab="controls" aria-selected="false">Controls</button>
+    <button type="button" role="tab" data-stab="graphics" aria-selected="false">Graphics</button>
+    <button type="button" role="tab" data-stab="audio" aria-selected="false">Audio</button>
   </div>
-  <div class="row" style="margin-top:8px"><button type="button" class="btn" id="btnResetGfx">Reset graphics</button></div>
-</details>
+  <div class="settings-pane" data-spane="controls" hidden>
+    <div class="cinema-label">DRIVING CONTROLS</div>
+    <div class="controls-note"><b>W A S D / Arrows</b> drive &nbsp;·&nbsp; <b>Space / N</b> tap for nitro &nbsp;·&nbsp; <b>Shift</b> drift the turns &nbsp;·&nbsp; Hit the yellow ramps fast to jump &nbsp;·&nbsp; Draft rivals and grab blue canisters to refill &nbsp;·&nbsp; <b>C</b> camera &nbsp;·&nbsp; <b>P</b> pause</div>
+    <div class="controls-note mobile-controls-note">Hold <b>Gas</b> while steering. Tap <b>Nitro</b> to activate boost, use <b>Drift</b> in turns, or <b>Pause</b> for race options.</div>
+  </div>
+  <div class="settings-pane" data-spane="graphics" hidden>
+    <details class="gfx-details" id="gfxSettings" open style="margin-top:4px">
+      <summary class="cinema-label" style="cursor:pointer">GRAPHICS &amp; PERFORMANCE</summary>
+      <div class="options" style="margin-top:6px;padding-top:6px">
+        <div class="optgroup"><span>Quality</span><div class="seg" id="gfxQualPick" role="group" aria-label="Graphics quality">
+          <button type="button" data-gfxq="low">Low</button><button type="button" data-gfxq="medium">Medium</button><button type="button" data-gfxq="high">High</button><button type="button" data-gfxq="auto">Auto</button>
+        </div></div>
+        <div class="optgroup"><span>FPS Limit</span><div class="seg" id="gfxFpsPick" role="group" aria-label="Frame rate limit">
+          <button type="button" data-gfxfps="30">30</button><button type="button" data-gfxfps="60">60</button><button type="button" data-gfxfps="0">Unlimited</button>
+        </div></div>
+        <div class="optgroup"><span>FPS Counter</span><div class="seg" id="gfxShowFpsPick" role="group" aria-label="Show FPS counter">
+          <button type="button" data-gfxsfps="0">Off</button><button type="button" data-gfxsfps="1">On</button>
+        </div></div>
+      </div>
+      <div class="row" style="margin-top:8px"><button type="button" class="btn" id="btnResetGfx">Reset graphics</button></div>
+    </details>
+  </div>
+  <div class="settings-pane" data-spane="audio" hidden>
+    <div class="cinema-label">AUDIO</div>
+    <div class="options" style="margin-top:6px;padding-top:6px">
+      <label class="steering-slider" for="aud-master">Master <input type="range" id="aud-master" min="0" max="100" step="5" value="85"><output id="aud-master-val">85%</output></label>
+      <label class="steering-slider" for="aud-engine">Engine <input type="range" id="aud-engine" min="0" max="100" step="5" value="80"><output id="aud-engine-val">80%</output></label>
+      <label class="steering-slider" for="aud-sfx">Effects <input type="range" id="aud-sfx" min="0" max="100" step="5" value="85"><output id="aud-sfx-val">85%</output></label>
+      <label class="steering-slider" for="aud-opponent">Opponents <input type="range" id="aud-opponent" min="0" max="100" step="5" value="65"><output id="aud-opponent-val">65%</output></label>
+      <label class="steering-slider" for="aud-ambience">Ambience <input type="range" id="aud-ambience" min="0" max="100" step="5" value="50"><output id="aud-ambience-val">50%</output></label>
+      <label class="steering-slider" for="aud-ui">Interface <input type="range" id="aud-ui" min="0" max="100" step="5" value="80"><output id="aud-ui-val">80%</output></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button type="button" class="btn" id="btnSettingsMute">Mute All: Off</button>
+      <button type="button" class="btn" id="btnResetAudio">Reset audio</button>
+    </div>
+  </div>
+  <p class="settings-foot">These race settings also apply to Play and Multiplayer. Change time of day using the selector above.</p>
 </div>
 <section class="cinema-steering" aria-label="Mobile steering settings" hidden>
   <label class="steering-mode">Steering mode
@@ -162,6 +197,7 @@
   </div>
   <div id="fpsCounter" hidden>0 FPS</div>
   <div id="progressWrap"><div id="progressTrack"><div id="progressFill"></div></div></div>
+  <div id="modeBadge" hidden></div>
   <div class="race-messages">
     <div id="wrongway">Off road</div>
     <div id="jumpTag"></div>
@@ -241,7 +277,7 @@
     <h2 id="finishTitle">You win</h2>
     <p id="finishInfo"></p>
     <div id="resultsScroll"><table class="results" id="resultsTable"></table></div>
-    <div class="row"><button class="btn primary" id="btnAgain">Race again</button><button class="btn" id="btnFinishMenu">Main menu</button></div>
+    <div class="row"><button class="btn primary" id="btnAgain">Race again</button><button class="btn" id="btnChangeSetup">Change setup</button><button class="btn" id="btnFinishMenu">Main menu</button></div>
   </div>
 </div>
 

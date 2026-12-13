@@ -31,10 +31,34 @@ function updateHUD(){
   else if(P.driftTurn){ tag.textContent='DRIFT TURN +NITRO'; tag.className=''; tag.id='boostTag'; }
   else if(P.drifting){ tag.textContent='DRIFT +NITRO'; tag.className=''; tag.id='boostTag'; }
   else { tag.textContent=''; tag.className=''; tag.id='boostTag'; }
-  $('scoreNum').textContent=Math.floor(P.score).toLocaleString();
+  $('scoreNum').textContent=mode==='drift'?Math.round(P.driftScore+P.driftBank*P.driftCombo).toLocaleString():Math.floor(P.score).toLocaleString();
   $('scoreSub').textContent=(mode==='single'?'Score':'Time '+fmtTime(raceTime))+' · '+(P.dist/1000).toFixed(2)+' km';
-  if(mode!=='single'){
-    var total=bots.length+1+(mode==='online'&&remote.connected?1:0);
+  var mb=$('modeBadge');
+  if(mb){
+    if(mode==='timetrial'){
+      var ttBest=getRecord('timetrial'), remKm=Math.max(0,(activeRaceDist()-P.dist)/1000).toFixed(2);
+      var delta=ttBest!==null?(raceTime-ttBest):null;
+      mb.hidden=false; mb.className='';
+      mb.textContent='TIME '+fmtTime(raceTime)+' · REM '+remKm+' km'+(ttBest!==null?' · BEST '+fmtTime(ttBest)+' ('+(delta>=0?'+':'')+delta.toFixed(1)+'s)':'');
+    }else if(mode==='elimination'){
+      var activeCount=1+bots.filter(function(b){return !b.eliminated;}).length;
+      var posE=playerPosition(), warn=posE>=activeCount&&elimTimer<=8;
+      mb.hidden=false; mb.className=warn?'warn':'';
+      mb.textContent='ELIM '+Math.max(0,Math.ceil(elimTimer))+'s · ACTIVE '+activeCount+'/8'+(warn?' · LAST PLACE!':(elimLastMsg?' · '+elimLastMsg:''));
+    }else if(mode==='drift'){
+      var dBest=getRecord('drift');
+      mb.hidden=false; mb.className='';
+      mb.textContent='DRIFT '+Math.round(P.driftScore).toLocaleString()+(P.driftBank>0?' (+'+Math.round(P.driftBank)+'×'+P.driftCombo+')':'')+' · '+P.driftAngleDeg+'°'+(dBest!==null?' · BEST '+dBest.toLocaleString():'');
+    }else{
+      mb.hidden=true;
+    }
+  }
+  if(mode==='timetrial'||mode==='drift'){
+    $('progressFill').style.width=clamp(P.dist/activeRaceDist()*100,0,100)+'%';
+  }
+  if(mode==='bots'||mode==='elimination'||mode==='online'){
+    var activeBots=bots.filter(function(b){return !b.eliminated;});
+    var total=activeBots.length+1+(mode==='online'&&remote.connected?1:0);
     var posNow=playerPosition();
     if(state==='racing'&&P.lastPos&&posNow!==P.lastPos&&raceTime>2){
       if(posNow<P.lastPos){ toast('P'+posNow+' — overtake!',1.2); blip(1046,0.12,'triangle',0.1); }
@@ -46,10 +70,10 @@ function updateHUD(){
     }
     if(state==='racing') P.lastPos=posNow;
     $('posNum').innerHTML=posNow+'<small>/'+total+'</small>';
-    $('posSub').textContent='Position · '+Math.max(0,Math.round(RACE_DIST-P.dist))+' m to go';
-    $('progressFill').style.width=clamp(P.dist/RACE_DIST*100,0,100)+'%';
-    bots.forEach(function(b){ if(b.dot) b.dot.style.left=clamp(b.dist/RACE_DIST*100,0,100)+'%'; });
-    if(remote.dot) remote.dot.style.left=clamp(remote.dist/RACE_DIST*100,0,100)+'%';
+    $('posSub').textContent=mode==='elimination'?('Survive · '+Math.max(0,Math.ceil(elimTimer))+'s'):('Position · '+Math.max(0,Math.round(activeRaceDist()-P.dist))+' m to go');
+    $('progressFill').style.width=clamp(P.dist/activeRaceDist()*100,0,100)+'%';
+    bots.forEach(function(b){ if(b.dot){ b.dot.style.display=b.eliminated?'none':''; b.dot.style.left=clamp(b.dist/activeRaceDist()*100,0,100)+'%'; } });
+    if(remote.dot) remote.dot.style.left=clamp(remote.dist/activeRaceDist()*100,0,100)+'%';
   }
 }
 

@@ -15,14 +15,17 @@
 ## Features
 
 - **Six Distinct Vehicles**: Apex GT (Supercar · V8), Vortex S (Hypercar · V12), Chevelle 454 (Muscle · Big block V8), Phantom EV (Electric GT · Dual motor), Rally Hatch R (Rally hatch · AWD turbo), and Titan Pickup (Pickup · V8 truck) — each with unique mass, dimensions, grip, and suspension stiffness.
-- **Three Game Modes**:
-  - **Free Run**: Solo highway run with traffic, nitro canisters, and jump ramps.
-  - **Race vs Bots**: Competitive racing against AI rivals across Rookie, Pro, and Legend difficulties.
-  - **Play with Friends**: Peer-to-peer online multiplayer powered by PeerJS WebRTC over HTTPS.
-- **Road Types & Environments**:
-  - **Roads**: Straight Run (flat-out expressway) and Winding Road (serpentine S-curves).
+- **Six Game Modes**:
+  - **Free Run**: Solo highway run with civilian traffic, nitro canisters, and jump ramps.
+  - **Classic Race**: Competitive 3 km sprint against 7 distinct AI personalities (`Aggressor`, `Defender`, `Strategist`, `Technician`, `Risk Taker`, `Balanced`, `Opportunist`) across Rookie, Pro, and Legend difficulties.
+  - **Time Trial**: Solo clock attack over 3, 5, or 10 km with local personal-best records per track/road/car/distance/nitro.
+  - **Elimination**: Last-place racer knocked out every 30 seconds until only one survives.
+  - **Drift Challenge**: Winding-road drift scoring with angle/speed validation, combo multipliers (up to 5×), and local personal-best records.
+  - **Play with Friends**: Peer-to-peer online multiplayer powered by PeerJS WebRTC over HTTPS, with host-authoritative AI opponents, pickup synchronization, ~18 Hz world snapshots, and guest-side interpolation. (Casual friend-code P2P has no central server; client telemetry is validated within physical bounds.)
+- **Tracks, Road Types & Environments**:
+  - **Tracks**: Horizon Highway, Metro Rush, Crimson Canyon, and Alpine Edge (each supporting Straight Run and Winding Road).
   - **Environments**: Sunset, Day, and Night (with dynamic headlights).
-- **Graphics & Performance Settings**:
+- **Procedural Web Audio Engine**: Vehicle-specific layered engine synthesis for all 10 cars (virtual RPM, gear shifts, turbo whistle, supercharger whine), tire screech, wind noise, collision/scrape SFX, pooled 3-voice spatial opponent engines, track ambience, and persistent volume/mute settings (`Settings -> Audio`). Requires Web Audio API; degrades silently if unavailable. All audio is 100% procedurally synthesized with no external copyrighted sound files.
   - **Quality Presets**: Low, Medium, High, and Auto (adaptive resolution/shadows/scenery/particles with hysteresis; Auto default on mobile, High default on desktop).
   - **FPS Limit & Counter**: Configurable 30 / 60 / Unlimited render cap (independent of fixed-step 120 Hz physics) and optional live FPS counter.
 

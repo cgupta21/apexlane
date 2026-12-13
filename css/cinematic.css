@@ -22,10 +22,12 @@
 #menu .cinema-link:hover,#menu .cinema-link:focus-visible{color:#dfc07d;transform:translateX(5px)}
 #menu button:focus-visible{outline:2px solid #dfc07d;outline-offset:3px}
 #menu .cinema-detail{pointer-events:auto;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#8d7950 transparent;padding:3px 8px 6px 3px;margin:-3px -8px -6px -3px;max-height:100%}
-#menu:not([data-view="home"]) .cinema-content{top:clamp(155px,24vh,210px);justify-content:flex-start;width:min(350px,36vw)}
-#menu:not([data-view="home"]) .cinema-shade{background:linear-gradient(90deg,#0a0a09f5,#0a0a09de 20%,#0a0a0966 39%,transparent 58%),linear-gradient(0deg,#0a0a09b8,transparent 25%)}
+#menu:not([data-view="home"]) .cinema-content{top:clamp(142px,21vh,196px);justify-content:flex-start;width:min(440px,42vw)}
+#menu[data-view="garage"] .cinema-content{width:min(465px,44vw)}
+#menu:not([data-view="home"]) .cinema-detail{background:rgba(16,16,14,.84);border-left:2px solid #dfc07d;border-radius:3px;padding:14px 18px;margin:0}
+#menu:not([data-view="home"]) .cinema-shade{background:linear-gradient(90deg,#0a0a09f5,#0a0a09de 24%,#0a0a0966 44%,transparent 64%),linear-gradient(0deg,#0a0a09b8,transparent 25%)}
 #menu .cinema-back{background:none;border:0;color:#dfc07d;padding:0;min-height:30px;font-size:10px;font-weight:700;letter-spacing:.16em;text-align:left}
-#menu .cinema-detail h2{font-size:clamp(23px,2.4vw,32px);font-weight:750;letter-spacing:-.04em;margin:6px 0 17px;line-height:1.1}
+#menu .cinema-detail h2{font-size:clamp(22px,2.3vw,30px);font-weight:750;letter-spacing:-.04em;margin:4px 0 12px;padding-bottom:8px;border-bottom:1px solid #ffffff1c;line-height:1.1}
 #menu .cinema-label,#menu .roadpick-label span,#menu .optgroup>span{font-size:10px;font-weight:700;letter-spacing:.15em;text-transform:uppercase;color:#dfc07d}
 #menu .roadpick-label{margin-bottom:7px} #menu .roadpick-label small{display:none}
 #menu .roadpick{grid-template-columns:1fr 1fr;gap:6px;margin:0 0 13px}
@@ -38,11 +40,21 @@
 #menu .seg button{flex:1;min-width:0;min-height:30px;padding:5px 4px;font-size:12px;font-weight:650;border-radius:2px;color:#e0dcd1}
 #menu .seg button.on,#menu #nitroPick button.on{background:#dfc07d;color:#10100e}
 #menu .optnote{display:block;font-size:11px;line-height:1.45;font-weight:400;color:#d0ccc2;min-width:0}
-#menu .modes{display:flex;flex-direction:column;gap:6px}
-#menu .mode{min-height:42px;background:#10100eaa;border:1px solid #ffffff38;border-radius:3px;padding:9px 11px;color:#f4f1e9;display:flex;justify-content:space-between;align-items:center;gap:7px}
-#menu .mode b{font-size:15px;letter-spacing:0;font-weight:750;order:-1} #menu .mode .tag,#menu .mode small{display:none}
-#menu .mode:after{content:'→';font-size:17px;color:#dfc07d} #menu .mode.primary,#menu[data-view="multi"] #btnOnline{background:#dfc07d;color:#10100e;border-color:#dfc07d} #menu .mode.primary:after,#menu[data-view="multi"] #btnOnline:after{color:#10100e}
+#menu .modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#menu[data-view="multi"] .modes{grid-template-columns:1fr}
+#menu .mode{min-height:46px;background:#10100eaa;border:1px solid #ffffff38;border-radius:3px;padding:7px 10px;color:#f4f1e9;display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;text-align:left}
+#menu .mode b{font-size:15px;letter-spacing:0;font-weight:750;grid-column:1}
+#menu .mode .tag{display:none}
+#menu .mode small{display:block;grid-column:1;font-size:11px;color:#c9c5bb;font-weight:400;line-height:1.25}
+#menu .mode:after{content:'→';font-size:17px;color:#dfc07d;grid-column:2;grid-row:1/span 2}
+#menu .mode.primary,#menu[data-view="multi"] #btnOnline{background:#dfc07d;color:#10100e;border-color:#dfc07d}
+#menu .mode.primary small,#menu[data-view="multi"] #btnOnline small{color:#24241e}
+#menu .mode.primary:after,#menu[data-view="multi"] #btnOnline:after{color:#10100e}
 #menu[data-view="play"] #btnOnline,#menu[data-view="multi"] #btnSingle{display:none}
+#menu .car-roster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:14px}
+#menu .car-roster button{background:#24241e88;border:1px solid #ffffff24;border-radius:3px;color:#e0dcd1;padding:6px 8px;font-size:11px;font-weight:650;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#menu .car-roster button.on{background:#dfc07d;color:#10100e;border-color:#dfc07d}
+#menu .settings-tabs{margin-bottom:10px}
 #menu .garage{display:grid;grid-template-columns:36px minmax(0,1fr) 36px;gap:10px;border:0;padding:0;margin:12px 0 0;align-items:start}
 #menu .carinfo{grid-column:2;grid-row:1;text-align:center;min-width:0} #menu #carPrev{grid-column:1;grid-row:1} #menu #carNext{grid-column:3;grid-row:1}
 #menu .arrow{height:38px;min-height:38px;width:36px;background:#10100ec9;color:#dfc07d;border:1px solid #ffffff38;border-radius:3px;font-size:24px;font-weight:500}

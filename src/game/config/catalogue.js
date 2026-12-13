@@ -35,21 +35,39 @@ var nitroMode='pro';
    x = lateral offset from the centreline); the snake centreline is a sine
    wave, and trackPoint() maps logical positions into the player's frame
    so the road, rails, scenery and every car bend together. */
+var TRACKS={
+  horizon:{id:'horizon',name:'Horizon Highway',desc:'Coastal expressway & pine hills',defaultRoad:'straight',ground:null,mount:0x5a5468,roadTint:0xffffff,snakeAmp:55,snakeWave:650,rampBoost:1.0},
+  metro:{id:'metro',name:'Metro Rush',desc:'Urban expressway · skyscrapers & overpasses',defaultRoad:'straight',ground:0x272b34,mount:0x1b2030,roadTint:0xd8dde8,snakeAmp:48,snakeWave:680,rampBoost:1.0},
+  canyon:{id:'canyon',name:'Crimson Canyon',desc:'Desert highway · red rock mesas & jumps',defaultRoad:'straight',ground:0x9c5534,mount:0x7c3420,roadTint:0xf2dfd2,snakeAmp:52,snakeWave:660,rampBoost:1.15},
+  alpine:{id:'alpine',name:'Alpine Edge',desc:'Snowy mountain pass · tight hairpins',defaultRoad:'snake',ground:0xcbd6e2,mount:0x8fa2b8,roadTint:0xd6e0ea,snakeAmp:68,snakeWave:560,rampBoost:1.0}
+};
+var GAME_MODES={
+  single:{id:'single',label:'Free Run',bots:0,traffic:true,endless:true,dist:0},
+  bots:{id:'bots',label:'Classic Race',bots:7,traffic:false,endless:false,dist:3000},
+  timetrial:{id:'timetrial',label:'Time Trial',bots:0,traffic:false,endless:false,distSelectable:true},
+  elimination:{id:'elimination',label:'Elimination',bots:7,traffic:false,endless:true,elimInterval:30},
+  drift:{id:'drift',label:'Drift Challenge',bots:0,traffic:false,endless:false,distSelectable:true,requireSnake:true},
+  online:{id:'online',label:'Play with Friends',bots:6,traffic:false,endless:false,dist:3000}
+};
+var trialDist=3000;
+var trackId='horizon';
 var roadType='straight';
 var SNAKE_AMP=55,SNAKE_WAVE=650;
+function currentTrack(){ return TRACKS[trackId]||TRACKS.horizon; }
 function trackPhi(s){ /* heading of the centreline, + = turning right */
   if(roadType!=='snake') return 0;
-  var w=2*Math.PI/SNAKE_WAVE;
-  return Math.atan(SNAKE_AMP*w*Math.cos(w*s));
+  var tr=currentTrack(), w=2*Math.PI/tr.snakeWave;
+  return Math.atan(tr.snakeAmp*w*Math.cos(w*s));
 }
 function trackCurv(s){ /* d(heading)/ds, + = right turn, - = left turn */
   if(roadType!=='snake') return 0;
-  var w=2*Math.PI/SNAKE_WAVE;
-  var slope=SNAKE_AMP*w*Math.cos(w*s);
-  return -SNAKE_AMP*w*w*Math.sin(w*s)/(1+slope*slope);
+  var tr=currentTrack(), w=2*Math.PI/tr.snakeWave;
+  var slope=tr.snakeAmp*w*Math.cos(w*s);
+  return -tr.snakeAmp*w*w*Math.sin(w*s)/(1+slope*slope);
 }
 function trackCenterX(s){
-  return roadType==='snake'?SNAKE_AMP*Math.sin(2*Math.PI*s/SNAKE_WAVE):0;
+  var tr=currentTrack();
+  return roadType==='snake'?tr.snakeAmp*Math.sin(2*Math.PI*s/tr.snakeWave):0;
 }
 /* Logical (dist, lateral) -> local scene coords relative to the player.
    Origin is the centreline at the player's distance, facing along the
@@ -67,12 +85,12 @@ function trackPoint(dist,lat){
   };
 }
 var PERSONALITIES=[
- {trait:'Nitro hunter',aggr:1.15,nitro:1.25,defend:0.6},
- {trait:'Defensive wall',aggr:0.75,nitro:0.8,defend:1.3},
- {trait:'Slipstream ace',aggr:0.95,nitro:0.95,defend:0.7},
- {trait:'Late braker',aggr:1.1,nitro:0.9,defend:0.8},
- {trait:'Clean racer',aggr:0.65,nitro:0.85,defend:0.9},
- {trait:'Aggressor',aggr:1.3,nitro:1.05,defend:1.0},
- {trait:'Final-lap killer',aggr:0.9,nitro:1.35,defend:0.75}
+ {trait:'Aggressor',aggr:1.35,nitro:1.10,defend:0.90,brake:0.85,risk:1.25,apex:0.40},
+ {trait:'Defender',aggr:0.75,nitro:0.85,defend:1.45,brake:1.00,risk:0.75,apex:0.60},
+ {trait:'Strategist',aggr:0.95,nitro:1.15,defend:0.95,brake:1.05,risk:0.85,apex:0.95},
+ {trait:'Technician',aggr:0.90,nitro:0.95,defend:0.85,brake:1.15,risk:0.70,apex:1.15},
+ {trait:'Risk Taker',aggr:1.25,nitro:1.25,defend:0.70,brake:0.75,risk:1.40,apex:0.50},
+ {trait:'Balanced',aggr:1.00,nitro:1.00,defend:1.00,brake:1.00,risk:1.00,apex:0.75},
+ {trait:'Opportunist',aggr:1.10,nitro:1.20,defend:0.80,brake:0.95,risk:1.15,apex:0.80}
 ];
 

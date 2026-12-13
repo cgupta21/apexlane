@@ -135,8 +135,22 @@ function updatePlayer(dt){
       if(P.railCd>0) P.railCd-=dt;
       if(P.speed>18){
         P.speed-=26*dt; P.shake=Math.max(P.shake,0.22);
-        if(P.railCd<=0){ thud(); toast('Guardrail!',0.8); P.combo=1; P.railCd=1.1; }
+        P.driftBank=0; P.driftHoldT=0; P.driftCombo=1;
+        if(P.railCd<=0){ thud(0.7); if(typeof scrapeSfx==='function') scrapeSfx(); toast('Guardrail!',0.8); P.combo=1; P.railCd=1.1; }
       }
+    }
+  }
+  if(mode==='drift'){
+    var dAng=Math.abs(P.heading+P.slip);
+    P.driftAngleDeg=Math.round(dAng*180/Math.PI);
+    var validDrift=!P.airborne&&P.speed>18&&dAng>0.14&&Math.abs(P.angVel)<2.5&&Math.abs(P.x)<maxPlayerX-0.08;
+    if(validDrift){
+      P.driftBank+=P.speed*dAng*dt*12;
+      P.driftHoldT+=dt;
+      P.driftCombo=Math.min(5,1+Math.floor(P.driftHoldT/1.4));
+    }else if(P.driftBank>0){
+      P.driftScore+=Math.round(P.driftBank*P.driftCombo);
+      P.driftBank=0; P.driftHoldT=0; P.driftCombo=1;
     }
   }
   var prevDist=P.dist;
@@ -168,32 +182,38 @@ function updatePlayer(dt){
 }
 function botChooseLane(b,diff){
   /* Score every lane like a trained driver: clearance, slipstream,
-     attack line when hunting the player, defence when leading them. */
-  var look=34+b.speed*1.15;
+     racing apex, attack line when hunting, defence when leading. */
+  var look=34+b.speed*1.2;
   var gapToPlayer=P.dist-b.dist; /* >0: bot behind player */
+  var curvAhead=roadType==='snake'?trackCurv(b.dist+24+b.speed*0.45):0;
+  var apexSign=Math.abs(curvAhead)>0.0015?(curvAhead>0?1:-1):0;
   var rampAhead=null,rampDz=1e9;
-  ramps.forEach(function(r){
-    var dz=r.entry-b.dist;
-    if(dz>0&&dz<170&&dz<rampDz){ rampAhead=r; rampDz=dz; }
-  });
+  for(var ri=0;ri<ramps.length;ri++){
+    var r=ramps[ri], rdz=r.entry-b.dist;
+    if(rdz>0&&rdz<170&&rdz<rampDz){ rampAhead=r; rampDz=rdz; }
+  }
   var bestLane=b.targetX,bestScore=-1e9,curScore=-1e9;
-  LANES.forEach(function(lane){
-    var score=-Math.abs(lane-b.x)*1.1;
-    function hazard(a,isPlayer){
+  var hasRemote=mode==='online'&&typeof remoteRaceLive==='function'&&remoteRaceLive(performance.now());
+  for(var li=0;li<LANES.length;li++){
+    var lane=LANES[li], score=-Math.abs(lane-b.x)*1.1;
+    function hazard(a){
+      if(Math.abs((a.y||0)-(b.y||0))>1.15) return;
       var dz=a.dist-b.dist,dx=Math.abs(a.x-lane);
       if(dz>-6&&dz<look){
         var closing=b.speed-a.speed;
-        if(dx<2.1) score-=Math.max(0,(look-dz))*0.55*(closing>4?1.5:0.7);
+        if(dx<2.2) score-=Math.max(0,(look-dz))*0.62*(closing>4?1.55:0.75)/Math.max(0.7,b.pers.risk||1);
         else if(dx<3.9) score-=Math.max(0,(look-dz))*0.1;
         /* slipstream pocket directly behind a vehicle */
-        if(dz>7&&dz<27&&dx<1.8) score+=13*diff.aggr;
+        if(dz>7&&dz<27&&dx<1.8&&closing>-2) score+=13*diff.aggr;
       }
-      if(Math.abs(dz)<7&&dx<2.1) score-=26; /* side-by-side squeeze */
+      if(Math.abs(dz)<7.5&&dx<2.2) score-=28; /* side-by-side squeeze */
     }
-    traffic.forEach(function(t){ hazard(t,false); });
-    bots.forEach(function(o){ if(o!==b) hazard(o,false); });
-    hazard({dist:P.dist,x:P.x,speed:P.speed},true);
-    if(mode==='online'&&remoteRaceLive(performance.now())) hazard(remote,false);
+    for(var ti=0;ti<traffic.length;ti++) hazard(traffic[ti]);
+    for(var bi=0;bi<bots.length;bi++){ if(bots[bi]!==b) hazard(bots[bi]); }
+    hazard(P);
+    if(hasRemote) hazard(remote);
+    /* racing line: hug inside apex on winding turns */
+    if(apexSign!==0) score+=apexSign*lane*0.65*(b.pers.apex||0.75)*diff.aggr;
     /* attack: sit on the player's shoulder, offset to the open side */
     if(gapToPlayer>4&&gapToPlayer<95){
       var attackX=P.x+(P.x>0?-3.4:3.4);
@@ -204,22 +224,23 @@ function botChooseLane(b,diff){
     if(gapToPlayer<-4&&gapToPlayer>-70&&P.speed>b.speed-3){
       score-=Math.abs(lane-P.x)*2.4*diff.aggr*b.pers.defend;
     }
-    /* trained rivals take the jump line at speed: air time earns nitro
-       and clears traffic, so the ramp lane is worth points */
+    /* trained rivals take the jump line at speed based on risk tolerance */
     if(rampAhead&&b.speed>30&&Math.abs(lane-rampAhead.x)<=rampAhead.w/2-0.4){
-      score+=10*diff.aggr*(1-rampDz/220);
+      score+=10*diff.aggr*(b.pers.risk||1)*(1-rampDz/220);
     }
-    if(lane===b.targetX){ curScore=score; score+=4; } /* hysteresis, no weaving */
+    if(lane===b.targetX){ curScore=score; score+=4.2; } /* hysteresis, no weaving */
     if(score>bestScore){ bestScore=score; bestLane=lane; }
-  });
+  }
   if(bestScore>curScore+1.5) b.targetX=bestLane;
 }
 function updateBots(dt){
   var diff=DIFFS[difficulty];
-  bots.forEach(function(b){
-    var spec=b.spec;
-    var prevDist=b.dist;
-    if(raceTime<b.react){ placeActor(b); return; } /* launch reaction */
+  var nm=NITRO_MODES[nitroMode]||NITRO_MODES.pro;
+  var hasRemote=mode==='online'&&typeof remoteRaceLive==='function'&&remoteRaceLive(performance.now());
+  for(var bi=0;bi<bots.length;bi++){
+    var b=bots[bi], spec=b.spec, prevDist=b.dist;
+    if(b.eliminated) continue;
+    if(raceTime<b.react){ placeActor(b); continue; } /* launch reaction */
     /* occasional human error, almost never on Legend */
     if(b.mistakeT>0) b.mistakeT-=dt;
     else if(Math.random()<dt*0.05*diff.mistake*4) b.mistakeT=rand(0.5,1.1);
@@ -227,38 +248,43 @@ function updateBots(dt){
     b.think-=dt;
     if(b.think<=0){ b.think=diff.think*rand(0.8,1.3); if(b.mistakeT<=0) botChooseLane(b,diff); }
 
-    /* slipstream charge */
-    var ahead=null,aheadDz=1e9;
-    function scanAhead(a){
-      if(Math.abs((a.y||0)-(b.y||0))>1.15) return; /* no drafting a car you are flying over */
-      var dz=a.dist-b.dist;
-      if(dz>5&&dz<27&&Math.abs(a.x-b.x)<1.9&&dz<aheadDz){ ahead=a; aheadDz=dz; }
-    }
-    bots.forEach(function(o){ if(o!==b) scanAhead(o); });
-    traffic.forEach(scanAhead); scanAhead({dist:P.dist,x:P.x,speed:P.speed});
-    b.draft=!!(ahead&&b.speed>24);
-    if(b.draft) b.nitro=Math.min(1,b.nitro+dt*0.1);
-
-    /* traffic directly ahead in our lane: brake only if no escape */
-    var blocker=null,blockDz=1e9;
-    traffic.concat(bots.filter(function(o){return o!==b;})).forEach(function(a){
+    /* slipstream charge + predictive blocker scan (zero allocations) */
+    var ahead=null,aheadDz=1e9,blocker=null,blockDz=1e9;
+    function scanBot(a){
       if(Math.abs((a.y||0)-(b.y||0))>1.15) return;
-      var dz=a.dist-b.dist;
-      if(dz>0&&dz<blockDz&&Math.abs(a.x-b.x)<2.0){ blocker=a; blockDz=dz; }
-    });
+      var dz=a.dist-b.dist, dx=Math.abs(a.x-b.x);
+      if(dz>5&&dz<27&&dx<1.9&&dz<aheadDz){ ahead=a; aheadDz=dz; }
+      if(dz>0&&dz<blockDz&&dx<2.0){ blocker=a; blockDz=dz; }
+    }
+    for(var oi=0;oi<bots.length;oi++){ if(bots[oi]!==b) scanBot(bots[oi]); }
+    for(var ti=0;ti<traffic.length;ti++) scanBot(traffic[ti]);
+    scanBot(P);
+    if(hasRemote) scanBot(remote);
+
+    b.draft=!!(ahead&&b.speed>24);
+    if(b.draft&&!b.boosting) b.nitro=Math.min(1,b.nitro+dt*0.1);
     var clearAhead=!blocker||blockDz>26+b.speed*0.75||blocker.speed>b.speed-4;
 
-    /* strategic nitro: attack the player, defend a lead, finish-line burn,
-       or a clean straight. Saved, not sprayed. */
+    /* track curvature ahead for corner braking & nitro strategy */
+    var curvNow=trackCurv(b.dist),curvAhead=curvNow;
+    for(var li=0;li<2;li++){
+      var look=li===0?28:58;
+      var c2=trackCurv(b.dist+look+b.speed*0.35);
+      if(Math.abs(c2)>Math.abs(curvAhead)) curvAhead=c2;
+    }
+    var sharpCorner=roadType==='snake'&&Math.abs(curvAhead)>0.0022;
+    var cornerExit=roadType==='snake'&&Math.abs(curvNow)>0.0015&&Math.abs(curvAhead)<Math.abs(curvNow)*0.8;
+
+    /* strategic nitro respecting Street/Pro/Overdrive heat & straightaways */
     b.boostCd-=dt;
-    var gapToPlayer=P.dist-b.dist;
-    var toFinish=RACE_DIST-b.dist;
-    if(!b.boosting&&b.boostCd<=0&&b.nitro>0.28&&b.speed>26&&clearAhead&&diff.nitroUse>0){
+    var gapToPlayer=P.dist-b.dist, toFinish=RACE_DIST-b.dist;
+    if(!b.boosting&&!b.overheated&&b.boostCd<=0&&b.nitro>0.28&&b.speed>26&&clearAhead&&!sharpCorner&&diff.nitroUse>0){
       var want=false;
-      if(gapToPlayer>6&&gapToPlayer<110) want=true;               /* hunting you */
-      else if(gapToPlayer<-6&&gapToPlayer>-55&&P.boosting) want=true; /* answer your boost */
-      else if(toFinish<620&&toFinish>0) want=true;                 /* final burn */
-      else if(b.draft&&aheadDz<15) want=true;                      /* slingshot */
+      if(gapToPlayer>6&&gapToPlayer<110) want=true;
+      else if(gapToPlayer<-6&&gapToPlayer>-55&&P.boosting) want=true;
+      else if(toFinish<620&&toFinish>0) want=true;
+      else if(cornerExit) want=true;
+      else if(b.draft&&aheadDz<15) want=true;
       else if(Math.random()<dt*0.12*diff.nitroUse*b.pers.nitro) want=true;
       if(want&&Math.random()<diff.nitroUse*b.pers.nitro){
         b.boosting=true;
@@ -268,25 +294,22 @@ function updateBots(dt){
       }
     }
     if(b.boosting){
-      b.nitro-=dt*0.3;
-      if(b.nitro<=0.04||!clearAhead){ b.boosting=false; b.boostCd=rand(2.5,5.5)/Math.max(0.3,diff.nitroUse); }
+      b.nitro=Math.max(0,b.nitro-dt*nm.drain);
+      b.heat=Math.min(1.2,(b.heat||0)+dt*nm.heatRate);
+      if(b.heat>=1&&nm.heatRate>0){ b.overheated=true; b.boosting=false; b.boostCd=3.0; }
+      else if(b.nitro<=0.04||!clearAhead){ b.boosting=false; b.boostCd=rand(2.5,5.5)/Math.max(0.3,diff.nitroUse); }
     }else{
-      b.nitro=Math.min(1,b.nitro+dt*0.03);
+      b.nitro=Math.min(1,b.nitro+dt*0.025);
+      b.heat=Math.max(0,(b.heat||0)-dt*0.55);
+      if(b.overheated&&b.heat<0.25) b.overheated=false;
     }
 
     var target=spec.top*b.skill*diff.top;
-    if(b.boosting) target*=1.26;
+    if(b.boosting) target*=nm.power;
     if(b.draft) target+=5;
     if(b.mistakeT>0) target*=0.93;
-    /* trained rivals brake and drift for snake turns instead of flying
-       off: Legend carries far more speed through a bend than Rookie */
-    var curvNow=trackCurv(b.dist),curvAhead=curvNow;
-    [28,58].forEach(function(look){
-      var c2=trackCurv(b.dist+look+b.speed*0.35);
-      if(Math.abs(c2)>Math.abs(curvAhead)) curvAhead=c2;
-    });
     if(roadType==='snake'&&Math.abs(curvAhead)>0.0012){
-      var latLimit=difficulty==='legend'?21:difficulty==='pro'?17:13;
+      var latLimit=(difficulty==='legend'?22:difficulty==='pro'?17:13)*(b.pers.brake||1);
       target=Math.min(target,Math.sqrt(latLimit/Math.abs(curvAhead)));
     }
     /* only the faintest catch-up, far beyond normal race gaps */
@@ -340,7 +363,7 @@ function updateBots(dt){
     b.leanY=clamp(-b.vx*0.028,-0.34,0.34)-clamp(curvNow*b.speed*0.0075,-0.3,0.3)*clamp(b.speed/38,0,1);
     if(!b.finished&&b.dist>=RACE_DIST){ b.finished=true; b.finishTime=raceTime; }
     placeActor(b);
-  });
+  }
 }
 function updateTraffic(dt){
   traffic.forEach(function(t){
@@ -433,17 +456,18 @@ function updateTraffic(dt){
   });
 }
 function updatePickups(dt){
-  pickups.forEach(function(p){
+  pickups.forEach(function(p,idx){
     if(!p.taken&&Math.abs(p.dist-P.dist)<3.2&&Math.abs(p.x-P.x)<1.7&&P.y<2.3&&P.speed>6){
       p.taken=true;
       P.nitro=Math.min(1,P.nitro+0.42); P.score+=120; P.heat=Math.max(0,P.heat-0.35);
       toast('+NITRO CANISTER',1.1); blip(1320,0.16,'triangle',0.12); whoosh(false);
+      if(mode==='online'&&!isHost&&typeof sendOnlinePickup==='function') sendOnlinePickup(idx);
     }
-    if(p.dist<P.dist-30){
+    if(mode!=='online'&&p.dist<P.dist-30){
       var maxD=P.dist+900;
       pickups.forEach(function(o){ if(o.dist>maxD) maxD=o.dist; });
       p.dist=maxD+rand(140,260); p.x=pick(LANES); p.taken=false;
-      if(mode!=='single'&&p.dist>RACE_DIST-80) p.dist=RACE_DIST+500;
+      if(!(GAME_MODES[mode]&&GAME_MODES[mode].endless)&&p.dist>activeRaceDist()-80) p.dist=activeRaceDist()+500;
     }
     p.spin+=dt*2.6;
     var ppt=trackPoint(p.dist,p.x);
@@ -497,6 +521,7 @@ function checkCollisions(){
   var all=bots.concat(traffic);
   if(mode==='online'&&remote.mesh&&remoteRaceLive(performance.now())) all=all.concat([remote]);
   all.forEach(function(a){
+    if(a.eliminated) return;
     if(Math.abs((a.y||0)-P.y)>1.15) return; /* one of you is flying over the other */
     var aSpec=a.spec||CARS[a.carIdx||0]||{w:CAR_WID,l:CAR_LEN,mass:1500};
     var lenSum=(pSpec.l+aSpec.l)*0.5, widSum=(pSpec.w+aSpec.w)*0.5;
@@ -504,11 +529,12 @@ function checkCollisions(){
     var penZ=lenSum-Math.abs(dz), penX=widSum-Math.abs(dx);
     if(penZ<=0||penX<=0) return;
     var isRemote=(a===remote);
-    var movable=!!a.pers;
-    var m2=(aSpec.mass||1500)*(movable?1:1.15);
-    var invM2=isRemote?0:1/m2;
+    var isGuestBot=(mode==='online'&&!isHost&&!!a.pers);
+    var movable=!!a.pers&&!isGuestBot;
+    var m2=(aSpec.mass||1500)*(a.pers?1:1.15);
+    var invM2=isRemote?0:(isGuestBot?0:1/m2);
     var invMSum=invM1+invM2;
-    var pShare=invM1/invMSum;
+    var pShare=isGuestBot?0.5:invM1/invMSum;
     var e=0.28;
     var closing=Math.abs(P.speed-a.speed);
     if(penX<penZ&&Math.abs(dz)<lenSum*0.5){
@@ -534,7 +560,7 @@ function checkCollisions(){
           P.airborne=true;
           P.rollVel=clamp(P.rollVel-nx*clamp(sevX*0.18,0.8,4.0),-5,5);
         }
-        if(!isRemote){
+        if(!isRemote&&!isGuestBot){
           var dv2x=Math.abs(jx*invM2);
           var I2x=m2*(aSpec.w*aSpec.w+aSpec.l*aSpec.l)/12;
           a.vx=aVx+jx*invM2*nx;
@@ -551,6 +577,8 @@ function checkCollisions(){
           }else if(a.cruise!==undefined){
             a.targetX=a.x;
           }
+        }else if(isGuestBot&&typeof sendBotHit==='function'){
+          sendBotHit(a.id,0,clamp(jx/(m2||1400)*nx,-22,22),clamp(-(rz*jx*nx)/(m2*3),-4,4));
         }
       }
       P.steer*=0.65;
@@ -581,7 +609,7 @@ function checkCollisions(){
           P.pitch=clamp(P.pitch+nz*0.18,-0.35,0.35);
           P.rollVel=clamp(P.rollVel-(dx>=0?1:-1)*clamp(dv1z*0.14,0.6,3.5),-5,5);
         }
-        if(!isRemote){
+        if(!isRemote&&!isGuestBot){
           var dv2z=Math.abs(jz*invM2);
           var I2z=m2*(aSpec.w*aSpec.w+aSpec.l*aSpec.l)/12;
           var maxTop=(aSpec.top||70)*1.3;
@@ -595,12 +623,15 @@ function checkCollisions(){
             a.pitch=clamp((a.pitch||0)-nz*0.18,-0.35,0.35);
             a.rollVel=clamp((a.rollVel||0)+(dx>=0?1:-1)*clamp(dv2z*0.14,0.6,3.5),-5,5);
           }
+        }else if(isGuestBot&&typeof sendBotHit==='function'){
+          sendBotHit(a.id,clamp(jz/(m2||1400)*nz,-45,45),clamp(Math.sign(dx||1)*Math.abs(jz/(m2||1400))*0.15,-22,22),clamp((rx*jz*nz)/(m2*3),-4,4));
         }
       }
       if(!movable&&dz>=0) P.boosting=false;
     }
     if(closing>3.5&&P.contactCd<=0){
-      thud(); P.shake=Math.min(0.7,0.25+closing*0.03);
+      thud(clamp(closing/22,0.4,1.4)); P.shake=Math.min(0.7,0.25+closing*0.03);
+      P.driftBank=0; P.driftHoldT=0; P.driftCombo=1;
       toast('Contact!',0.9); P.combo=1; P.contactCd=0.7;
       P.heat=Math.min(1,P.heat+0.2);
       P.nitro=Math.max(0,P.nitro-0.06);

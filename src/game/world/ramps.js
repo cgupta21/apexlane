@@ -174,7 +174,7 @@ function handleVertical(a,prevDist,dt,isPlayer){
     if(prevDist<=lip+0.01&&a.dist>lip&&Math.abs(a.x-lr.x)<=lr.w/2+halfX*0.25&&a.y>lr.h*0.5){
       a.airborne=true; a.airTime=0; a.airStart=a.dist;
       a.y=Math.max(a.y,lr.h*0.92);
-      a.vy=a.speed*(lr.h/lr.len)*1.28+1.1;
+      a.vy=(a.speed*(lr.h/lr.len)*1.28+1.1)*(typeof currentTrack==='function'?currentTrack().rampBoost:1);
       if(isPlayer){ whoosh(true); P.score+=50; P.shake=Math.max(P.shake,0.05); }
     }else if(a.y>0.05){
       a.airborne=true; a.vy=0; a.airTime=0; a.airStart=a.dist; /* rolled off the side */
@@ -189,7 +189,7 @@ function handleVertical(a,prevDist,dt,isPlayer){
 function updateRamps(dt){
   var nearest=null,nearestDz=1e9;
   ramps.forEach(function(r){
-    if(mode==='single'&&r.entry+r.len<P.dist-100){ r.entry+=RAMP_CYCLE; r.ringTaken=false; }
+    if(GAME_MODES[mode]&&GAME_MODES[mode].endless&&r.entry+r.len<P.dist-100){ r.entry+=RAMP_CYCLE; r.ringTaken=false; }
     var rel=(r.entry+r.len/2)-P.dist;
     var rpt=trackPoint(r.entry+r.len/2,r.x);
     r.mesh.position.set(rpt.x,0,rpt.z);

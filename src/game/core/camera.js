@@ -29,6 +29,7 @@ function updateWorld(dt,tNow){
   sunDisc.lookAt(0,0,0);
   /* scenery modulo recycling, planted beside the centreline */
   var maxScenery=typeof gfxRuntime!=='undefined'?gfxRuntime.sceneryDist:470;
+  var hideTrees=(trackId==='metro'||trackId==='canyon');
   scenery.forEach(function(o){
     var cycle=o.userData.cycle;
     var rel=((o.userData.base-P.dist)%cycle+cycle)%cycle;
@@ -39,10 +40,47 @@ function updateWorld(dt,tNow){
     }else{
       o.position.z=24-rel;
     }
-    o.visible=rel<maxScenery;
+    o.visible=rel<maxScenery&&!(hideTrees&&o.userData.follow&&o.userData.lat&&Math.abs(o.userData.lat)>13);
   });
-  /* guardrail posts + instanced street lights + instanced clouds */
+  /* guardrail posts + instanced street lights + instanced clouds + track scenery */
   var m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),one=new THREE.Vector3(1,1,1),pv=new THREE.Vector3(),scv=new THREE.Vector3();
+  if(typeof metroBuildings!=='undefined'&&metroBuildings.visible){
+    for(var mi=0;mi<METRO_COUNT;mi++){
+      var md=metroData[mi], relM=((md.base-P.dist)%1088+1088)%1088;
+      if(relM>maxScenery+80){ scv.set(0,0,0); m.compose(pv.set(0,-80,0),q,scv); }
+      else{
+        var mpt=trackPoint(P.dist+relM-24,md.lat);
+        e.set(0,-mpt.phi,0); q.setFromEuler(e);
+        scv.set(md.w,md.h,md.d); m.compose(pv.set(mpt.x,md.h*0.5,mpt.z),q,scv);
+      }
+      metroBuildings.setMatrixAt(mi,m);
+    }
+    metroBuildings.instanceMatrix.needsUpdate=true;
+    for(var oi=0;oi<6;oi++){
+      var relO=((oi*180-P.dist)%1080+1080)%1080;
+      if(relO>maxScenery+40){ scv.set(0,0,0); m.compose(pv.set(0,-80,0),q,scv); }
+      else{
+        var opt=trackPoint(P.dist+relO-24,0);
+        e.set(0,-opt.phi,0); q.setFromEuler(e);
+        m.compose(pv.set(opt.x,7.6,opt.z),q,one);
+      }
+      metroOverpasses.setMatrixAt(oi,m);
+    }
+    metroOverpasses.instanceMatrix.needsUpdate=true;
+  }
+  if(typeof canyonRocks!=='undefined'&&canyonRocks.visible){
+    for(var ri=0;ri<CANYON_COUNT;ri++){
+      var rd=canyonData[ri], relR=((rd.base-P.dist)%1040+1040)%1040;
+      if(relR>maxScenery+80){ scv.set(0,0,0); m.compose(pv.set(0,-80,0),q,scv); }
+      else{
+        var rpt=trackPoint(P.dist+relR-24,rd.lat);
+        e.set(0,rd.rot-rpt.phi,0); q.setFromEuler(e);
+        scv.set(rd.r,rd.h,rd.r); m.compose(pv.set(rpt.x,rd.h*0.5,rpt.z),q,scv);
+      }
+      canyonRocks.setMatrixAt(ri,m);
+    }
+    canyonRocks.instanceMatrix.needsUpdate=true;
+  }
   for(var li=0;li<LAMP_COUNT;li++){
     var ld=lampData[li], relL=((ld.base-P.dist)%940+940)%940;
     if(relL>maxScenery){

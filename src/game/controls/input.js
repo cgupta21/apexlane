@@ -94,8 +94,12 @@ function cycleCam(){
   toast(['Chase camera','Low camera','Hood camera'][camMode],1);
 }
 function toggleMute(){
-  muted=!muted;
+  audioSettings.muted=!audioSettings.muted;
+  muted=audioSettings.muted;
+  saveAudioSettings();
+  applyAudioVolumes();
   $('btnSound').textContent=muted?'✕':'♪';
+  if($('btnSettingsMute')) $('btnSettingsMute').textContent=muted?'Mute All: On':'Mute All: Off';
   toast(muted?'Sound off':'Sound on',0.9);
 }
 function togglePause(force){

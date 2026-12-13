@@ -1,8 +1,9 @@
 /* ---------------- Online (PeerJS WebRTC) ---------------- */
 var remote={connected:false,mesh:null,name:'Friend',carIdx:0,color:0x1450c8,dot:null};
-var peer=null,conn=null,isHost=false,roomCodeStr='',sendTimer=0;
+var peer=null,conn=null,isHost=false,roomCodeStr='',sendTimer=0,worldTimer=0;
 var remoteHello=null,onlineRace=null,round=0;
 var ONLINE_COUNTDOWN=3600, ONLINE_POS_MAX_AGE=750, ONLINE_READY_TIMEOUT=10000;
+var ONLINE_WORLD_INTERVAL=0.055; /* ~18 Hz host world snapshots */
 
 function onlineStatus(msg,cls){
   var el=$('onlineStatus'); el.textContent=msg; el.className='status '+(cls||'');
@@ -27,7 +28,9 @@ function showLobby(code){
   updateLobby();
 }
 function sendNet(obj){
-  if(conn&&conn.open){ try{ conn.send(obj); }catch(e){} }
+  if(!conn||!conn.open) return;
+  if((obj.t==='pos'||obj.t==='world')&&conn.dataChannel&&conn.dataChannel.bufferedAmount>65536) return;
+  try{ conn.send(obj); }catch(e){}
 }
 function myHello(){
   return {t:'hello',name:playerName(),carIdx:selCar,color:CARS[selCar].colors[selColor]};
@@ -54,6 +57,7 @@ function raceRandom(seed){
 }
 function validOffer(d){
   return Number.isSafeInteger(d.round)&&d.round>round&&typeof d.id==='string'&&d.id.length<=64&&d.id.length>0
+    &&(d.track===undefined||(typeof d.track==='string'&&Object.hasOwn(TRACKS,d.track)))
     &&(d.road==='straight'||d.road==='snake')&&typeof d.difficulty==='string'&&Object.hasOwn(DIFFS,d.difficulty)
     &&typeof d.nitro==='string'&&Object.hasOwn(NITRO_MODES,d.nitro)&&Number.isInteger(d.seed)&&d.seed>=0&&d.seed<=0xffffffff
     &&Number.isFinite(d.sentAt)&&validDriver(d.host)&&validDriver(d.guest);
@@ -67,7 +71,9 @@ function prepareOnlineRace(offer){
   if(onlineRace) clearTimeout(onlineRace.timeout);
   round=offer.round;
   onlineRace={id:offer.id,offer:offer,grid:onlineGrid(),goAt:null,seq:0,lastSeq:0,
+    worldSeq:0,lastWorldSeq:0,lastWorld:null,worldTracking:false,worldAppliedAt:0,
     lastPosition:null,tracking:false,timeout:null};
+  worldTimer=0;
   var localDriver=isHost?offer.host:offer.guest;
   var friend=isHost?offer.guest:offer.host;
   remote.carIdx=friend.carIdx; remote.color=friend.color;
@@ -76,6 +82,7 @@ function prepareOnlineRace(offer){
     selCar=localDriver.carIdx; selColor=color; setPlayerCar();
   }
   difficulty=offer.difficulty; nitroMode=offer.nitro;
+  if(offer.track&&typeof setTrack==='function') setTrack(offer.track,true);
   setRoadType(offer.road);
   ['diff','nitro'].forEach(function(option){
     document.querySelectorAll('#'+option+'Pick button').forEach(function(button){
@@ -99,7 +106,7 @@ function startOnlineRace(){
   if(onlineRace&&state==='countdown') return false;
   var values=crypto.getRandomValues(new Uint32Array(3));
   var offer={t:'start',round:round+1,id:values[0].toString(36)+'-'+values[1].toString(36)+'-'+(round+1),
-    seed:values[2],road:roadType,difficulty:difficulty,nitro:nitroMode,host:myHello(),guest:remoteHello};
+    seed:values[2],track:trackId,road:roadType,difficulty:difficulty,nitro:nitroMode,host:myHello(),guest:remoteHello};
   prepareOnlineRace(offer);
   offer.sentAt=performance.now();
   sendNet(offer);
@@ -223,6 +230,12 @@ function handleOnlineData(d){
     sendNet({t:'countdown-ack',id:active.id});
   }else if(d.t==='pos'){
     receivePosition(d,now);
+  }else if(d.t==='world'){
+    receiveWorldSnapshot(d,now);
+  }else if(d.t==='bot-hit'&&isHost){
+    receiveBotHit(d);
+  }else if(d.t==='pickup'&&isHost){
+    receiveOnlinePickup(d);
   }else if(d.t==='cancel'&&state==='countdown'){
     returnToOnlineLobby('Race setup canceled. The host can start again.');
   }else if(d.t==='restart'&&isHost&&state!=='countdown'){
@@ -325,9 +338,93 @@ function remoteRaceLive(now){
   var sample=onlineRace.lastPosition;
   return onlineRace.tracking&&now-onlineRace.goAt-sample.elapsed<=ONLINE_POS_MAX_AGE;
 }
+function sendOnlinePickup(idx){
+  if(onlineRace&&remote.connected&&Number.isInteger(idx)&&idx>=0&&idx<pickups.length){
+    sendNet({t:'pickup',id:onlineRace.id,idx:idx});
+  }
+}
+function receiveOnlinePickup(d){
+  if(!onlineRace||!Number.isInteger(d.idx)||d.idx<0||d.idx>=pickups.length) return;
+  var p=pickups[d.idx];
+  if(!p.taken&&Math.abs(p.dist-remote.dist)<14&&Math.abs(p.x-remote.x)<5) p.taken=true;
+}
+function sendBotHit(botId,dvZ,dvX,angVel){
+  if(!onlineRace||!remote.connected||!Number.isInteger(botId)) return;
+  var now=performance.now();
+  if(onlineRace.lastHitAt&&now-onlineRace.lastHitAt<80) return;
+  onlineRace.lastHitAt=now;
+  sendNet({t:'bot-hit',id:onlineRace.id,botId:botId,dvZ:+dvZ.toFixed(2),dvX:+dvX.toFixed(2),angVel:+angVel.toFixed(3)});
+}
+function receiveBotHit(d){
+  if(!onlineRace||!Number.isInteger(d.botId)||d.botId<0||d.botId>=bots.length) return;
+  if(!Number.isFinite(d.dvZ)||!Number.isFinite(d.dvX)||!Number.isFinite(d.angVel)) return;
+  var b=bots[d.botId];
+  if(Math.abs(b.dist-remote.dist)>18||Math.abs(b.x-remote.x)>5.5) return;
+  b.speed=clamp(b.speed+clamp(d.dvZ,-45,45),0,(b.spec.top||70)*1.3);
+  b.vx=clamp((b.vx||0)+clamp(d.dvX,-22,22),-25,25);
+  b.angVel=clamp((b.angVel||0)+clamp(d.angVel,-4,4),-4.5,4.5);
+  b.impactTimer=Math.max(b.impactTimer||0,0.65);
+}
+function sendWorldSnapshot(now){
+  if(!onlineRace||!remote.connected||!isHost) return;
+  var msg={
+    t:'world',id:onlineRace.id,seq:++onlineRace.worldSeq,
+    elapsed:Math.max(0,now-onlineRace.goAt),
+    pickups:pickups.map(function(p){ return p.taken?1:0; }),
+    bots:bots.map(function(b){
+      return [+b.dist.toFixed(2),+b.x.toFixed(2),+(b.y||0).toFixed(2),
+        +(b.vx||0).toFixed(2),+b.speed.toFixed(2),+(b.leanY||0).toFixed(3),
+        +(b.pitch||0).toFixed(3),+(b.roll||0).toFixed(3),+(b.angYaw||0).toFixed(3),
+        b.boosting?1:0,b.airborne?1:0,b.finished?1:0,+(b.finishTime||0).toFixed(3)];
+    })
+  };
+  sendNet(msg);
+}
+function receiveWorldSnapshot(d,now){
+  if(!onlineRace||isHost||d.id!==onlineRace.id||!Number.isSafeInteger(d.seq)||d.seq<=onlineRace.lastWorldSeq) return;
+  if(onlineRace.goAt===null||!Number.isFinite(d.elapsed)||d.elapsed<0
+    ||now-onlineRace.goAt-d.elapsed>ONLINE_POS_MAX_AGE||d.elapsed-(now-onlineRace.goAt)>ONLINE_POS_MAX_AGE) return;
+  if(!Array.isArray(d.bots)||d.bots.length!==bots.length) return;
+  for(var i=0;i<d.bots.length;i++){
+    var row=d.bots[i];
+    if(!Array.isArray(row)||row.length<13) return;
+    for(var j=0;j<13;j++) if(!Number.isFinite(row[j])) return;
+    if(row[4]<0||row[4]>200||Math.abs(row[1])>ROAD_HALF+3||Math.abs(row[2])>200
+      ||row[0]<-30||row[0]>RACE_DIST+500||Math.abs(row[3])>250||row[12]<0) return;
+  }
+  onlineRace.lastWorldSeq=d.seq;
+  onlineRace.lastWorld=d;
+  onlineRace.worldReceivedAt=now;
+  if(Array.isArray(d.pickups)&&d.pickups.length===pickups.length){
+    for(var pi=0;pi<pickups.length;pi++) pickups[pi].taken=!!d.pickups[pi];
+  }
+}
+function applyRemoteWorld(dt,now){
+  if(isHost||!onlineRace||!onlineRace.lastWorld) return;
+  var w=onlineRace.lastWorld;
+  var age=Math.min(0.25,Math.max(0,(now-onlineRace.worldReceivedAt)/1000));
+  var snapAll=!onlineRace.worldTracking||(w.elapsed-(onlineRace.worldAppliedElapsed||0)>ONLINE_POS_MAX_AGE);
+  var t=snapAll?1:1-Math.pow(0.001,dt);
+  for(var i=0;i<bots.length;i++){
+    var b=bots[i], row=w.bots[i];
+    var txDist=row[0]+row[4]*age;
+    if(Math.abs(b.dist-txDist)>22) b.dist=txDist;
+    else b.dist=lerp(b.dist,txDist,t);
+    b.x=lerp(b.x,row[1],t); b.y=lerp(b.y||0,row[2],t);
+    b.vx=row[3]; b.speed=row[4];
+    b.leanY=lerp(b.leanY||0,row[5],t); b.pitch=lerp(b.pitch||0,row[6],t);
+    b.roll=lerp(b.roll||0,row[7],t); b.angYaw=lerp(b.angYaw||0,row[8],t);
+    b.boosting=!!row[9]; b.airborne=!!row[10];
+    if(row[11]){ b.finished=true; b.finishTime=row[12]; }
+    placeActor(b);
+  }
+  onlineRace.worldAppliedElapsed=w.elapsed;
+  onlineRace.worldTracking=true;
+}
 function updateRemote(dt,now){
   if(mode!=='online'||!remote.connected||!onlineRace) return;
   if(state==='racing'||state==='finished'){
+    applyRemoteWorld(dt,now);
     var sample=onlineRace.lastPosition;
     if(sample&&now-onlineRace.goAt-sample.elapsed<=ONLINE_POS_MAX_AGE){
       var d=sample;
@@ -352,5 +449,12 @@ function updateRemote(dt,now){
   if(sendTimer<=0&&(state==='countdown'||state==='racing'||(state==='finished'&&P.finished))){
     sendTimer=0.08;
     sendOnlinePosition(now);
+  }
+  if(isHost){
+    worldTimer-=dt;
+    if(worldTimer<=0&&(state==='racing'||state==='finished')){
+      worldTimer=ONLINE_WORLD_INTERVAL;
+      sendWorldSnapshot(now);
+    }
   }
 }

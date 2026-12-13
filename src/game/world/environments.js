@@ -11,7 +11,15 @@ function applyEnv(name){
   scene.fog.color.setHex(e.fog); scene.fog.near=e.fogNear; scene.fog.far=e.fogFar;
   sun.color.setHex(e.sun); sun.intensity=e.sunI; sun.position.set(e.sunPos[0],e.sunPos[1],e.sunPos[2]);
   hemi.color.setHex(e.hemiSky); hemi.groundColor.setHex(e.hemiGround); hemi.intensity=e.hemiI;
-  groundMat.color.setHex(e.ground);
+  var tr=currentTrack();
+  groundMat.color.setHex(tr.ground!==null?tr.ground:e.ground);
+  mountMat.color.setHex(tr.mount);
+  if(road&&road.material) road.material.color.setHex(tr.roadTint);
+  if(typeof metroBuildings!=='undefined'){
+    var isMetro=trackId==='metro', isCanyon=trackId==='canyon';
+    metroBuildings.visible=isMetro; metroOverpasses.visible=isMetro;
+    canyonRocks.visible=isCanyon;
+  }
   renderer.toneMappingExposure=e.exposure;
   lampHeadMat.emissive.setHex(e.lamp); lampHeadMat.emissiveIntensity=name==='night'?2.2:0;
   cloudMat.color.setHex(e.cloud); cloudMat.opacity=e.cloudO;

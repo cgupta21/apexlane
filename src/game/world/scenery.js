@@ -129,11 +129,12 @@ function updateChevrons(){
   var show=roadType==='snake';
   if(!show){ chevrons.forEach(function(c){ c.visible=false; }); return; }
   /* turn apexes sit every half wavelength, starting a quarter in */
-  var first=SNAKE_WAVE/4;
-  if(P.dist-70>first) first+=Math.ceil((P.dist-70-first)/(SNAKE_WAVE/2))*(SNAKE_WAVE/2);
+  var trW=currentTrack().snakeWave;
+  var first=trW/4;
+  if(P.dist-70>first) first+=Math.ceil((P.dist-70-first)/(trW/2))*(trW/2);
   chevrons.forEach(function(c,idx){
     /* two boards per turn: one on entry, one at the apex */
-    var apex=first+Math.floor(idx/2)*(SNAKE_WAVE/2);
+    var apex=first+Math.floor(idx/2)*(trW/2);
     var at=apex+(idx%2?15:-70);
     if(at-P.dist>520||at-P.dist<-70){ c.visible=false; return; }
     var curv=trackCurv(apex);
@@ -144,5 +145,25 @@ function updateChevrons(){
     c.userData.board.material=curv<0?chevMats.left:chevMats.right;
     c.visible=true;
   });
+}
+
+/* Track-specific instanced scenery: Metro Rush skyscrapers/overpasses, Crimson Canyon mesas */
+var metroMat=new THREE.MeshStandardMaterial({color:0x1e2433,roughness:0.55,metalness:0.35});
+var metroWinMat=new THREE.MeshStandardMaterial({color:0x00e5ff,emissive:0x00aacc,emissiveIntensity:0.5,roughness:0.3});
+var METRO_COUNT=32;
+var metroBuildings=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),metroMat,METRO_COUNT);
+var metroOverpasses=new THREE.InstancedMesh(new THREE.BoxGeometry(ROAD_HALF*2+6,1.2,2.6),metroWinMat,6);
+[metroBuildings,metroOverpasses].forEach(function(im){ im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled=false; im.visible=false; scene.add(im); });
+var metroData=[];
+for(i=0;i<METRO_COUNT;i++){
+  metroData.push({side:i%2?1:-1,lat:(i%2?1:-1)*rand(17,36),base:i*34,w:rand(7,14),h:rand(18,52),d:rand(8,16)});
+}
+var canyonMat=new THREE.MeshStandardMaterial({color:0x8c3a22,roughness:0.95,flatShading:true});
+var CANYON_COUNT=26;
+var canyonRocks=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.65,1.1,1,6),canyonMat,CANYON_COUNT);
+canyonRocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage); canyonRocks.frustumCulled=false; canyonRocks.visible=false; scene.add(canyonRocks);
+var canyonData=[];
+for(i=0;i<CANYON_COUNT;i++){
+  canyonData.push({lat:(i%2?1:-1)*rand(16,42),base:i*40+rand(0,12),r:rand(6,15),h:rand(12,34),rot:rand(0,3.14)});
 }
 
