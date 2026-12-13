@@ -55,10 +55,23 @@ function buildCar(spec,colorHex){
   }else if(spec.body==='ev'){
     bodyPts=[[-hl,0.3],[-hl,0.72],[-hl+0.6,0.86],[hl-0.9,0.78],[hl,0.55],[hl,0.3]];
     cabinPts=[[-hl+0.85,0.8],[-hl+1.7,1.26],[0.55,1.3],[1.55,0.82]];
-  }else if(spec.body==='hyper'){
-    bodyPts=[[-hl,0.26],[-hl,0.62],[-hl+0.7,0.76],[hl-1.0,0.62],[hl,0.42],[hl,0.26]];
+  }else if(spec.body==='hyper'||spec.body==='valkyrie'){
+    bodyPts=spec.body==='valkyrie'
+      ?[[-hl,0.24],[-hl,0.58],[-hl+0.8,0.74],[hl-1.15,0.60],[hl,0.38],[hl,0.24]]
+      :[[-hl,0.26],[-hl,0.62],[-hl+0.7,0.76],[hl-1.0,0.62],[hl,0.42],[hl,0.26]];
     cabinPts=[[-hl+1.0,0.7],[-hl+1.8,1.04],[0.3,1.06],[1.35,0.68]];
     cabinW=W*0.72;
+  }else if(spec.body==='gt'){
+    bodyPts=[[-hl,0.26],[-hl,0.68],[-hl+0.6,0.80],[hl-0.95,0.70],[hl,0.46],[hl,0.26]];
+    cabinPts=[[-hl+0.9,0.76],[-hl+1.6,1.12],[0.38,1.14],[1.32,0.74]];
+    cabinW=W*0.76;
+  }else if(spec.body==='coupe'){
+    bodyPts=[[-hl,0.28],[-hl,0.74],[-hl+0.48,0.85],[hl-0.85,0.74],[hl,0.52],[hl,0.28]];
+    cabinPts=[[-hl+0.78,0.82],[-hl+1.45,1.19],[0.32,1.21],[1.22,0.80]];
+    cabinW=W*0.78;
+  }else if(spec.body==='hellhound'){
+    bodyPts=[[-hl,0.28],[-hl,0.80],[-hl+0.52,0.90],[0.25,0.92],[hl-0.75,0.82],[hl,0.62],[hl,0.28]];
+    cabinPts=[[-hl+0.88,0.86],[-hl+1.52,1.25],[-0.08,1.28],[0.82,0.86]];
   }else{ /* sport */
     bodyPts=[[-hl,0.28],[-hl,0.72],[-hl+0.55,0.84],[hl-0.95,0.74],[hl,0.52],[hl,0.28]];
     cabinPts=[[-hl+0.95,0.8],[-hl+1.65,1.14],[0.4,1.16],[1.4,0.78]];
@@ -66,8 +79,8 @@ function buildCar(spec,colorHex){
   var body=profileMesh(bodyPts,W,paint,0.07); car.add(body);
   var cabin=profileMesh(cabinPts,cabinW,glassMat,0.06); car.add(cabin);
   /* roof panel in paint */
-  var roofY=spec.body==='truck'?1.68:(spec.body==='hatch'?1.4:(spec.body==='muscle'?1.27:H-0.01));
-  var roofZ=spec.body==='truck'?-0.75:(spec.body==='muscle'||spec.body==='hatch'?0.55:0.1);
+  var roofY=spec.body==='truck'?1.68:(spec.body==='hatch'?1.4:(spec.body==='muscle'||spec.body==='hellhound'?1.27:H-0.01));
+  var roofZ=spec.body==='truck'?-0.75:(spec.body==='muscle'||spec.body==='hatch'||spec.body==='hellhound'?0.55:0.1);
   var roof=roundedBox(cabinW*0.92,0.06,L*0.32,0.03,paint);
   roof.position.set(0,roofY,roofZ);
   car.add(roof);
@@ -99,10 +112,20 @@ function buildCar(spec,colorHex){
       ex.rotation.x=Math.PI/2; ex.position.set(sd*(W/2-0.32),0.3,rearZ+0.02); car.add(ex);
     }
   });
-  /* rear light bar for ev/hyper */
-  if(spec.body==='ev'||spec.body==='hyper'){
+  /* rear light bar for ev/hyper/valkyrie/gt */
+  if(spec.body==='ev'||spec.body==='hyper'||spec.body==='valkyrie'||spec.body==='gt'){
     var rbar=roundedBox(W*0.82,0.09,0.06,0.03,tailMat);
     rbar.position.set(0,0.72,rearZ-0.03); car.add(rbar);
+  }
+  /* supercharger blower / hood scoop for hellhound */
+  if(spec.body==='hellhound'){
+    var blower=roundedBox(0.46,0.16,0.78,0.04,darkMat);
+    blower.position.set(0,0.92,frontZ+1.15); car.add(blower);
+  }
+  /* front aero splitter for gt/valkyrie */
+  if(spec.body==='gt'||spec.body==='valkyrie'){
+    var splitter=roundedBox(W*1.04,0.05,0.34,0.02,darkMat);
+    splitter.position.set(0,0.24,frontZ-0.06); car.add(splitter);
   }
   /* spoiler */
   if(spec.wing>0){

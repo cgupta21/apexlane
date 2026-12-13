@@ -11,6 +11,12 @@ function updateAction(action){
   touchPointers.forEach(function(btn){ if(btn.dataset.k===action) held=true; });
   keys[action]=held;
 }
+function triggerNitro(){
+  if(!drivingInputAllowed()) return;
+  if(P.nitroActive||P.overheated||P.nitro<=0.01) return;
+  if(!(keys.gas||P.speed>4)) return;
+  P.nitroActive=true;
+}
 document.addEventListener('keydown',function(e){
   if(e.target&&e.target.tagName==='INPUT') return;
   if(window.ApexMobile&&window.ApexMobile.isPortrait()) return;
@@ -19,6 +25,7 @@ document.addEventListener('keydown',function(e){
     e.preventDefault();
     activeKeys.add(e.code);
     updateAction(KEYMAP[e.code]);
+    if(KEYMAP[e.code]==='nitro'&&!e.repeat) triggerNitro();
   }
   if(e.repeat) return;
   if(e.code==='KeyC') cycleCam();
@@ -73,6 +80,7 @@ document.querySelectorAll('.tbtn').forEach(function(btn){
     touchPointers.set(e.pointerId,btn);
     btn.classList.add('held');
     updateAction(btn.dataset.k);
+    if(btn.dataset.k==='nitro') triggerNitro();
     try{ btn.setPointerCapture(e.pointerId); }catch(err){}
   });
   btn.addEventListener('lostpointercapture',function(e){ releaseTouch(e.pointerId); });

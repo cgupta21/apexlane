@@ -226,9 +226,11 @@ html[data-mobile] {
   left: 50%;
   bottom: var(--pad-bottom);
   transform: translateX(-50%);
-  width: clamp(100px, 18%, 150px);
-  padding: 3px 6px 5px;
-  background: #10100ed9;
+  width: clamp(86px, 24dvh, 114px);
+  height: clamp(86px, 24dvh, 114px);
+  border-radius: 50%;
+  padding: 4px;
+  background: rgba(16,16,24,.86);
   text-align: center;
 }
 [data-mobile] #speedNum { font-size: clamp(25px, 8dvh, 44px); line-height: 1; }

@@ -92,11 +92,17 @@ function spawnBots(count,slots,random){
   random=random||Math.random;
   var diff=DIFFS[difficulty];
   /* Legend grid is stacked with fast machinery; Rookie grid is gentler. */
-  var specPool=difficulty==='legend'?[1,0,3,1,0,4,3]:difficulty==='pro'?[0,3,1,4,0,2,3]:[4,2,0,3,5,4,2];
+  var specPool=difficulty==='legend'?[6,1,8,0,3,9,7]:difficulty==='pro'?[8,0,7,3,6,9,2]:[7,4,2,0,3,5,9];
+  /* Shuffle pool deterministically so bots showcase distinct models without duplicates */
+  for(var s=specPool.length-1;s>0;s--){
+    var j=Math.floor(random()*(s+1));
+    var tmp=specPool[s]; specPool[s]=specPool[j]; specPool[j]=tmp;
+  }
   var grid=[13,13,5,5,-5,-5,-13]; /* player starts mid-grid, rivals all around */
   for(var k=0;k<count;k++){
     var spec=CARS[specPool[k%specPool.length]];
-    var mesh=buildCar(spec,BOT_COLORS[k%BOT_COLORS.length]);
+    var botColor=spec.colors[(k+Math.floor(random()*spec.colors.length))%spec.colors.length];
+    var mesh=buildCar(spec,botColor);
     var pers=PERSONALITIES[k%PERSONALITIES.length];
     mesh.add(makeNameplate(BOT_NAMES[k%BOT_NAMES.length],pers.trait,BOT_COLORS[k%BOT_COLORS.length]));
     scene.add(mesh);

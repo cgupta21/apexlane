@@ -38,7 +38,7 @@
 | **Accelerate** | `W` / `↑` | On-screen gas pedal |
 | **Brake** | `S` / `↓` | On-screen brake pedal |
 | **Steer Left / Right** | `A` / `D` or `←` / `→` | On-screen arrows or phone tilt |
-| **Nitro** | `Space` / `N` | On-screen nitro button |
+| **Nitro** | `Space` / `N` (single tap) | Tap circular nitro button |
 | **Drift** | `Shift` | On-screen drift button |
 | **Cycle Camera** | `C` (Chase / Low / Hood) | — |
 | **Mute Audio** | `M` | HUD sound button |

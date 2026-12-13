@@ -33,10 +33,11 @@ function updatePlayer(dt){
   /* slipstream: tuck in behind any vehicle to charge nitro and gain pace */
   var ahead=P.airborne?null:vehicleAhead(P.dist,P.x,5,27,1.9);
   P.draft=!!(ahead&&P.speed>24&&ahead.a.speed>14);
-  if(P.draft){ top+=5; accel*=1.22; P.nitro=Math.min(1,P.nitro+dt*0.11); P.score+=dt*26; }
+  if(P.draft){ top+=5; accel*=1.22; if(!P.nitroActive) P.nitro=Math.min(1,P.nitro+dt*0.11); P.score+=dt*26; }
 
-  /* nitro: hold to burn, stage 2 overdrive after a sustained burn */
-  var wantBoost=keys.nitro&&P.nitro>0.01&&!P.overheated&&(keys.gas||P.speed>4);
+  /* nitro: single-tap sustained burn until depleted or overheated */
+  if(P.nitroActive&&(P.nitro<=0||P.overheated)) P.nitroActive=false;
+  var wantBoost=P.nitroActive&&P.nitro>0&&!P.overheated;
   if(wantBoost&&!P.wasBoosting){
     if(P.nitro>0.92){ P.perfectT=1.3; toast('PERFECT NITRO',1.2); P.score+=250; whoosh(true); }
     else whoosh(false);
@@ -50,9 +51,10 @@ function updatePlayer(dt){
     top*=nm.power*(stage2?1.07:1);
     accel*=nm.accel*(P.perfectT>0?1.35:1);
     P.nitro=Math.max(0,P.nitro-dt*nm.drain);
+    if(P.nitro<=0) P.nitroActive=false;
     P.heat=Math.min(1.2,P.heat+dt*nm.heatRate*(stage2?1.5:1));
     if(P.heat>=1&&nm.heatRate>0){
-      P.overheated=true; P.boosting=false; P.nitro=Math.max(0,P.nitro-0.25);
+      P.overheated=true; P.boosting=false; P.nitroActive=false; P.nitro=Math.max(0,P.nitro-0.25);
       toast('NITRO OVERHEATED',1.4); blip(220,0.3,'square',0.1);
     }
     P.shake=Math.max(P.shake,stage2?0.07:0.035);
@@ -72,8 +74,8 @@ function updatePlayer(dt){
   if(keys.drift&&P.speed>14) P.speed-=8*dt;
   /* drifting through a snake turn is the fast line: extra score + nitro */
   P.driftTurn=!!(P.drifting&&Math.abs(P.curv)>0.0025);
-  if(P.drifting){ P.nitro=Math.min(1,P.nitro+dt*0.075); P.score+=dt*55; }
-  if(P.driftTurn){ P.nitro=Math.min(1,P.nitro+dt*0.06); P.score+=dt*95; }
+  if(P.drifting){ if(!P.boosting) P.nitro=Math.min(1,P.nitro+dt*0.075); P.score+=dt*55; }
+  if(P.driftTurn){ if(!P.boosting) P.nitro=Math.min(1,P.nitro+dt*0.06); P.score+=dt*95; }
   var offRoad=Math.abs(P.x)>ROAD_HALF;
   if(offRoad&&!P.airborne&&P.speed>22){
     /* snake shoulder up to the rail is rumble strip, not deep grass */

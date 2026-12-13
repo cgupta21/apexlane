@@ -3,7 +3,7 @@ var RACE_DIST=3000;
 var state='menu'; /* menu | countdown | racing | paused | finished */
 var mode='single'; /* single | bots | online */
 var P={dist:0,x:0,y:0,vy:0,airborne:false,airTime:0,airStart:0,pitch:0,roll:0,rollVel:0,suspY:0,suspVy:0,onRamp:null,speed:0,steer:0,steerAngle:0,heading:0,slip:0,angVel:0,kbX:0,impactTimer:0,nitro:0.7,score:0,combo:1,comboTimer:0,shake:0,finished:false,finishTime:0,
-  boosting:false,wasBoosting:false,boostTime:0,heat:0,overheated:false,perfectT:0,draft:false,drifting:false,driftTurn:false,curv:0,lastPos:0,contactCd:0,railCd:0};
+  boosting:false,nitroActive:false,wasBoosting:false,boostTime:0,heat:0,overheated:false,perfectT:0,draft:false,drifting:false,driftTurn:false,curv:0,lastPos:0,contactCd:0,railCd:0};
 var eventCd=0;
 var raceTime=0,countdownT=0,camMode=0,menuAngle=0.6,toastTimer=0;
 var keys={gas:false,brake:false,left:false,right:false,nitro:false,drift:false};
@@ -27,7 +27,7 @@ function resetRace(newMode,shared){
   clearActors();
   P.dist=0; P.x=0; P.y=0; P.vy=0; P.airborne=false; P.airTime=0; P.pitch=0; P.roll=0; P.rollVel=0; P.suspY=0; P.suspVy=0; P.onRamp=null; P.speed=0; P.steer=0; P.steerAngle=0; P.heading=0; P.slip=0; P.angVel=0; P.kbX=0; P.impactTimer=0; P.nitro=NITRO_MODES[nitroMode].start;
   P.score=0; P.combo=1; P.comboTimer=0; P.shake=0;
-  P.boosting=false; P.wasBoosting=false; P.boostTime=0; P.heat=0; P.overheated=false;
+  P.boosting=false; P.nitroActive=false; P.wasBoosting=false; P.boostTime=0; P.heat=0; P.overheated=false;
   P.perfectT=0; P.draft=false; P.drifting=false; P.driftTurn=false; P.curv=0; P.lastPos=0; P.railCd=0; P.contactCd=0; P.airStart=0; P.stage2=false; eventCd=0;
   P.finished=false; P.finishTime=0; raceTime=0;
   acc=0; frame._lastN=null;
@@ -46,8 +46,6 @@ function resetRace(newMode,shared){
   }else{
     var botCount=mode==='online'?6:7;
     spawnBots(botCount,shared?shared.grid.slice(2):null,random);
-    spawnTraffic(random);
-    traffic.forEach(function(t){ t.dist+=260; });
     $('posPlate').style.display='';
     $('progressWrap').style.display='';
     buildProgressDots();
@@ -88,7 +86,7 @@ function quitToMenu(){
   $('pauseSheet').classList.remove('open'); $('finishSheet').classList.remove('open');
   $('countdown').style.display='none';
   $('menu').style.display='';
-  P.dist=0; P.x=0; P.y=0; P.vy=0; P.airborne=false; P.pitch=0; P.roll=0; P.rollVel=0; P.suspY=0; P.suspVy=0; P.onRamp=null; P.speed=0; P.steer=0; P.steerAngle=0; P.heading=0; P.slip=0; P.angVel=0; P.kbX=0; P.impactTimer=0;
+  P.dist=0; P.x=0; P.y=0; P.vy=0; P.airborne=false; P.pitch=0; P.roll=0; P.rollVel=0; P.suspY=0; P.suspVy=0; P.onRamp=null; P.speed=0; P.steer=0; P.steerAngle=0; P.heading=0; P.slip=0; P.angVel=0; P.kbX=0; P.impactTimer=0; P.boosting=false; P.nitroActive=false;
   if(engineGain) engineGain.gain.value=0;
 }
 function standings(){
@@ -109,6 +107,7 @@ function playerPosition(){
 }
 function finishRace(){
   if(typeof clearAllInputs==='function') clearAllInputs();
+  P.nitroActive=false; P.boosting=false;
   state='finished';
   var rows=standings(), pos=playerPosition();
   $('finishPlace').textContent=mode==='single'?Math.floor(P.score).toLocaleString():ordinal(pos);

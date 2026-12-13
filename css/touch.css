@@ -2,6 +2,9 @@
 #touch{position:fixed;inset:auto 0 0 0;z-index:9;display:none;justify-content:space-between;padding:0 14px calc(86px + var(--bottom));pointer-events:none}
 #touch.on{display:flex}
 .tgroup{display:flex;gap:10px;pointer-events:auto}
-.tbtn{width:68px;height:68px;border-radius:10px;border:1px solid rgba(255,255,255,.55);background:#0c0d0f;color:#fff;font-weight:900;font-size:13px;touch-action:none;user-select:none;-webkit-user-select:none}
-.tbtn:active,.tbtn.held{background:var(--accent);color:#0c0d0f}
+.tbtn{width:68px;height:68px;border-radius:8px;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);border:1px solid rgba(0,229,255,.42);background:rgba(16,16,24,.82);color:#F4F4F5;font-weight:900;font-size:13px;touch-action:none;user-select:none;-webkit-user-select:none}
+.tbtn:active,.tbtn.held{background:#00E5FF;color:#101018}
+.tbtn[data-k="drift"]{border-color:rgba(168,85,247,.55);color:#e9d5ff}
+.tbtn[data-k="brake"]{border-color:rgba(255,90,78,.55);color:#ffd4d1}
+.tbtn.nitrobtn{clip-path:none;border-radius:50%}
 .tbtn.big{width:80px;height:80px}

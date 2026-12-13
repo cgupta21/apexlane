@@ -111,10 +111,11 @@ function spawnRamps(){
     ramps.push({entry:spec.entry,x:spec.x,kind:spec.kind,w:d.w,len:d.len,h:d.h,mesh:mesh,ringTaken:false});
   });
 }
-function rampAt(dist,x){
+function rampAt(dist,x,halfX,halfZ){
+  var hx=halfX||0, hz=halfZ||0;
   for(var k=0;k<ramps.length;k++){
     var r=ramps[k];
-    if(dist>=r.entry&&dist<=r.entry+r.len&&Math.abs(x-r.x)<=r.w/2-0.15) return r;
+    if(dist+hz>=r.entry&&dist-hz<=r.entry+r.len&&Math.abs(x-r.x)<=r.w/2+hx) return r;
   }
   return null;
 }
@@ -147,9 +148,22 @@ function handleVertical(a,prevDist,dt,isPlayer){
     }
     return;
   }
-  var r=rampAt(a.dist,a.x);
+  var spec=isPlayer?CARS[selCar]:(a.spec||CARS[0]);
+  var yaw=isPlayer?(P.heading+P.slip):(a.angYaw||0);
+  var halfX=typeof vehicleHalfExtentX==='function'?vehicleHalfExtentX(spec.w,spec.l,yaw):spec.w*0.5;
+  var halfZ=spec.l*0.35;
+  var r=rampAt(a.dist,a.x,halfX,halfZ);
   if(r){
-    var t=(a.dist-r.entry)/r.len, slopeY=r.h*t;
+    var t=clamp((a.dist-r.entry)/r.len,0,1), slopeY=r.h*t;
+    var wheelOnSlope=Math.abs(a.x-r.x)<=r.w/2+halfX*0.25;
+    if(!wheelOnSlope&&slopeY>(a.y||0)+0.32){
+      /* Deflect off the ramp's vertical side wall instead of clipping through */
+      var side=a.x>=r.x?1:-1;
+      a.x=r.x+side*(r.w/2+halfX+0.04);
+      if(isPlayer){ P.heading=lerp(P.heading,0,0.5); P.speed=Math.max(0,P.speed-4*dt); }
+      a.y=0; a.onRamp=null;
+      return;
+    }
     var maxRise=a.speed*(r.h/r.len)*dt*2.6+dt*1.5;
     a.y=Math.min(slopeY,(a.y||0)+maxRise);
     a.pitch=lerp(a.pitch||0,Math.atan2(r.h,r.len),1-Math.pow(0.0001,dt));
@@ -157,7 +171,7 @@ function handleVertical(a,prevDist,dt,isPlayer){
   }else if(a.onRamp){
     var lr=a.onRamp; a.onRamp=null;
     var lip=lr.entry+lr.len;
-    if(prevDist<=lip+0.01&&a.dist>lip&&Math.abs(a.x-lr.x)<=lr.w/2&&a.y>lr.h*0.5){
+    if(prevDist<=lip+0.01&&a.dist>lip&&Math.abs(a.x-lr.x)<=lr.w/2+halfX*0.25&&a.y>lr.h*0.5){
       a.airborne=true; a.airTime=0; a.airStart=a.dist;
       a.y=Math.max(a.y,lr.h*0.92);
       a.vy=a.speed*(lr.h/lr.len)*1.28+1.1;

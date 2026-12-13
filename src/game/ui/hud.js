@@ -1,12 +1,27 @@
 /* ---------------- HUD ---------------- */
 function updateHUD(){
   $('speedNum').textContent=Math.round(P.speed*3.6);
-  $('speedNum').style.color=P.boosting?(P.stage2?'#ffd400':'#19c8e8'):'';
+  $('speedNum').style.color=P.boosting?(P.stage2?'#A855F7':'#00E5FF'):'';
+  var arc=$('speedArc');
+  if(arc){
+    var maxSpd=(CARS[selCar]?CARS[selCar].top:82)*1.42;
+    var pct=clamp(P.speed/maxSpd,0,1);
+    arc.setAttribute('stroke-dasharray',(pct*273).toFixed(1)+' 365');
+  }
   var nf=$('nitroFill');
   nf.style.width=Math.round(P.nitro*100)+'%';
-  nf.className=P.overheated?'hot':P.boosting?(P.stage2?'overdrive':''):(P.nitro>0.92?'ready':'');
+  var nitroState=P.overheated?'hot':P.boosting?(P.stage2?'overdrive':'boosting'):P.nitro<=0.01?'depleted':(P.nitro>0.92?'ready':'recharging');
+  nf.className=nitroState;
   nf.id='nitroFill';
-  $('nitroLabel').textContent=P.overheated?'NITRO OVERHEATED':P.boosting?(P.stage2?'OVERDRIVE!':'NITRO BURNING'):P.nitro>0.92?'PERFECT NITRO READY':'NITRO '+Math.round(P.nitro*100)+'%'+(isTouch?'':' · HOLD SPACE');
+  var nbtn=document.querySelector('.tbtn.nitrobtn');
+  if(nbtn){
+    nbtn.style.setProperty('--nitro-pct',Math.round(P.nitro*100)+'%');
+    nbtn.classList.toggle('is-boosting',P.boosting);
+    nbtn.classList.toggle('is-hot',P.overheated);
+    nbtn.classList.toggle('is-depleted',!P.boosting&&!P.overheated&&P.nitro<=0.01);
+    nbtn.classList.toggle('is-ready',!P.boosting&&!P.overheated&&P.nitro>0.92);
+  }
+  $('nitroLabel').textContent=P.overheated?'NITRO OVERHEATED':P.boosting?(P.stage2?'OVERDRIVE!':'NITRO BURNING'):P.nitro<=0.01?'NITRO DEPLETED':P.nitro>0.92?'PERFECT NITRO READY':'NITRO '+Math.round(P.nitro*100)+'%'+(isTouch?'':' · TAP SPACE');
   var tag=$('boostTag');
   if(P.overheated){ tag.textContent='COOLING DOWN'; tag.className='warn'; tag.id='boostTag'; }
   else if(P.perfectT>0){ tag.textContent='PERFECT NITRO'; tag.className=''; tag.id='boostTag'; }
