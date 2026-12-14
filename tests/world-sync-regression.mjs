@@ -10,6 +10,7 @@ const sources = [
   'src/game/world/ramps.js',
   'src/game/vehicles/actors.js',
   'src/game/multiplayer/online.js',
+  'src/game/multiplayer/interactions.js',
   'src/game/core/game-loop.js'
 ].map(p => fs.readFileSync(p, 'utf8')).join('\n');
 
@@ -49,7 +50,7 @@ function makeClient(name) {
     }
   };
   vm.createContext(sandbox);
-  vm.runInContext(sources + '\nwindow.__api={get state(){return state},set state(v){state=v},get mode(){return mode},get bots(){return bots},get pickups(){return pickups},get P(){return P},get remote(){return remote},get onlineRace(){return onlineRace},get isHost(){return isHost},set isHost(v){isHost=v},set conn(v){conn=v},myHello,startOnlineRace,handleOnlineData,updateRemote,updateBots,updatePickups,checkCollisions,receiveWorldSnapshot,receiveBotHit,receiveOnlinePickup,step:(dt,now)=>{if(state==="racing"){raceTime+=dt;updateRemote(dt,now);if(isHost)updateBots(dt);updatePickups(dt);checkCollisions();}}};', sandbox);
+  vm.runInContext(sources + '\nwindow.__api={get state(){return state},set state(v){state=v},get mode(){return mode},get bots(){return bots},get pickups(){return pickups},get P(){return P},get remote(){return remote},get onlineRace(){return onlineRace},get isHost(){return isHost},set isHost(v){isHost=v},set conn(v){conn=v},myHello,startOnlineRace,handleOnlineData,updateRemote,updateBots,updatePickups,checkCollisions,receiveWorldSnapshot,step:(dt,now)=>{if(state==="racing"){raceTime+=dt;updateRemote(dt,now);if(isHost)updateBots(dt);updatePickups(dt);checkCollisions();}}};', sandbox);
   return { api: sandbox.window.__api, sentBytes, advance: ms => { clock += ms; }, now: () => clock };
 }
 
@@ -121,20 +122,24 @@ for (const rtt of [0, 100, 250, 500]) {
 }
 await runLatencyScenario(250, 0.15);
 
-// Test malformed / stale world snapshot rejection & guest bot-hit validation
+// Test malformed world snapshot rejection with an otherwise complete snapshot.
 const guestOnly = makeClient('GuestCheck');
 guestOnly.api.isHost = false;
 guestOnly.api.remote.connected = true;
-guestOnly.api.handleOnlineData({ t: 'hello', name: 'Host', carIdx: 0, color: 0xff6a00 });
+guestOnly.api.handleOnlineData({ t: 'hello', protocol: 2, name: 'Host', carIdx: 0, color: 0xff6a00 });
 guestOnly.api.handleOnlineData({
-  t: 'start', round: 1, id: 'race-1', seed: 42, track: 'metro', road: 'straight',
+  t: 'start', protocol: 2, round: 1, id: 'race-1', seed: 42, track: 'metro', road: 'straight',
   difficulty: 'pro', nitro: 'pro', sentAt: 1000,
   host: { t: 'hello', carIdx: 0, color: 0xff6a00 },
   guest: { t: 'hello', carIdx: 1, color: 0x1450c8 }
 });
 guestOnly.api.handleOnlineData({ t: 'countdown', id: 'race-1', goAt: 2000 });
 // Malformed world snapshot (NaN) must be ignored
-guestOnly.api.receiveWorldSnapshot({ t: 'world', id: 'race-1', seq: 1, elapsed: 100, bots: [[NaN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]] }, 2100);
+guestOnly.api.receiveWorldSnapshot({
+  t: 'world', id: 'race-1', seq: 1, elapsed: 100, w: null, impacts: [],
+  pickups: guestOnly.api.pickups.map(() => 0),
+  bots: guestOnly.api.bots.map((_, i) => [i ? 10 : NaN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, [0, 0, 0, 0]]),
+}, 2100);
 assert.equal(guestOnly.api.onlineRace.lastWorldSeq, 0, 'Malformed world snapshot must be rejected');
 
 console.log('ALL PHASE 11 WORLD SYNC REGRESSION TESTS PASSED.');

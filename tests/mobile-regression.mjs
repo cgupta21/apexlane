@@ -1,5 +1,6 @@
 /* Run with Playwright available, or point APEXLANE_PLAYWRIGHT at its index.mjs.
    APEXLANE_ENGINE=webkit runs the same layout and lifecycle checks in WebKit.
+   APEXLANE_FUNCTIONAL_LOW=1 uses Low graphics at 30 FPS for compatible functional checks.
    APEXLANE_SCREENSHOTS optionally captures representative views outside Git. */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -7,37 +8,46 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import { basename, extname, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { after, before, test } from 'node:test';
+import { createHash } from 'node:crypto';
 
 const playwrightPath = process.env.APEXLANE_PLAYWRIGHT;
 const playwright = await import(playwrightPath
   ? pathToFileURL(resolve(playwrightPath)).href : 'playwright');
 const engine = process.env.APEXLANE_ENGINE || 'chromium';
 const screenshots = process.env.APEXLANE_SCREENSHOTS;
+const functionalLow = process.env.APEXLANE_FUNCTIONAL_LOW === '1';
 if (screenshots) mkdirSync(screenshots, { recursive: true });
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const screens = [[568,320],[640,360],[740,360],[844,390],[896,414],[932,430],[1024,600]];
 const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'};
+const originalBundle = readFileSync(resolve(root, 'js/game.bundle.js'), 'utf8');
+const probeStart = originalBundle.lastIndexOf('},30);');
+// Resign the changed fixture script so this harness exercises production SRI on every other resource.
+const testBundle = originalBundle.slice(0, probeStart) + [
+  '\nwindow.mobileTest={',
+  ' inspect:()=>({state,steer:P.steer,keys:{...keys},pointers:[...touchPointers.keys()],',
+  ' camera:camera.aspect,elapsed:raceTime,width:renderer.domElement.width,',
+  ' height:renderer.domElement.height,dpr:renderer.getPixelRatio(),gl:!!renderer.getContext(),',
+  ' calls:renderer.info.render.calls,triangles:renderer.info.render.triangles}),',
+  ' sky:()=>{const map=skyMat.map,gl=renderer.getContext(); return {track:trackId,env:envName,',
+  ' frame:renderer.info.render.frame,count:renderer.info.memory.textures,id:map.id,',
+  ' uploaded:!!renderer.properties.get(map).__webglTexture,',
+  ' stops:[0,87,128].map(y=>Array.from(map.image.getContext("2d").getImageData(0,y,1,1).data).slice(0,3)),',
+  ' gpu:gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL||gl.RENDERER)};},',
+  ' race:(kind="bots")=>resetRace(kind), nearFinish:()=>{P.dist=RACE_DIST-0.02;P.speed=20}',
+  '};\n',
+].join('') + originalBundle.slice(probeStart);
+const testIntegrity = 'sha256-' + createHash('sha256').update(testBundle).digest('base64');
 const server = createServer((req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
   const file = resolve(root, '.' + (path === '/' ? '/index.html' : path));
   if (!file.startsWith(resolve(root) + sep)) return res.writeHead(403).end();
   try {
     let body = readFileSync(file);
-    if (basename(file) === 'game.bundle.js') {
-      const text = body.toString();
-      const i = text.lastIndexOf('},30);');
-      // The production bundle contains no debug UI. Probe state only on this test server.
-      body = text.slice(0, i) + [
-        '\nwindow.mobileTest={',
-        ' inspect:()=>({state,steer:P.steer,keys:{...keys},pointers:[...touchPointers.keys()],',
-        ' camera:camera.aspect,elapsed:raceTime,width:renderer.domElement.width,',
-        ' height:renderer.domElement.height,dpr:renderer.getPixelRatio(),gl:!!renderer.getContext(),',
-        ' calls:renderer.info.render.calls,triangles:renderer.info.render.triangles}),',
-        ' race:(kind="bots")=>resetRace(kind), nearFinish:()=>{P.dist=RACE_DIST-0.02;P.speed=20}',
-        '};\n',
-      ].join('') + text.slice(i);
-    }
+    if (basename(file) === 'game.bundle.js') body = testBundle;
+    if (basename(file) === 'index.html') body = body.toString()
+      .replace(/(src="js\/game\.bundle\.js[^"]*" integrity=")sha256-[^"]+"/, '$1' + testIntegrity + '"');
     res.writeHead(200, {'Content-Type':mime[extname(file)] || 'application/octet-stream'}).end(body);
   } catch {
     res.writeHead(404).end();
@@ -48,7 +58,7 @@ before(async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   url = 'http://127.0.0.1:' + server.address().port;
   browser = await playwright[engine].launch(engine === 'chromium'
-    ? {headless:true, args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'],
+    ? {headless:true, args:['--enable-unsafe-swiftshader'],
       ...(process.env.APEXLANE_CHROME ? {executablePath:process.env.APEXLANE_CHROME} : {})}
     : {headless:true});
 });
@@ -57,19 +67,20 @@ after(async () => {
   await new Promise(r => server.close(r));
 });
 
-async function usingPage(work, {portrait=false, desktop=false, reducedMotion='no-preference', mock, mockOptions, webgl=true}={}) {
+async function usingPage(work, {portrait=false, desktop=false, reducedMotion='no-preference', mock, mockOptions, webgl=true, width, height, defaultGraphics=false}={}) {
   const device = playwright.devices[engine === 'webkit' ? 'iPhone 13' : 'Pixel 7'];
-  const viewport = portrait ? {width:320,height:568} : {width:568,height:320};
+  const viewport = width&&height?{width,height}:portrait?{width:320,height:568}:{width:568,height:320};
   const context = await browser.newContext({
-    viewport, reducedMotion, deviceScaleFactor:1,
+    viewport, reducedMotion, deviceScaleFactor:1, serviceWorkers:'block',
     ...(desktop ? {} : {isMobile:true,hasTouch:true,userAgent:device.userAgent}),
   });
   try {
+    if(functionalLow&&!defaultGraphics) await context.addInitScript(lowGraphics);
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     if (mock) await page.addInitScript(mock,mockOptions);
-    if (!webgl) await page.route('**/libs/three.bundle.js',route=>route.fulfill({body:'',contentType:'text/javascript'}));
+    if (!webgl) await page.route(url=>url.pathname.endsWith('/libs/three.bundle.js'),route=>route.abort());
     await page.goto(url, {waitUntil:'domcontentloaded'});
     if (webgl) {
       await page.waitForFunction(()=>Boolean(window.mobileTest) || document.querySelector('#errbox').style.display==='block');
@@ -165,7 +176,7 @@ test('seven mobile landscape/portrait pairs keep the HUD clear and the drawing b
       count++;
     }
     assert.equal(count,7);
-  });
+  },{defaultGraphics:true});
 });
 
 test('main menu, race options, garage, settings, room, lobby, countdown, HUD, pause, results and error layouts', async () => {
@@ -364,7 +375,7 @@ test('landscape rendering reports canvas load and animation cadence', async () =
     }));
     assert.ok(metrics.frames>0&&metrics.calls>0&&metrics.triangles>0);
     console.log(engine+' local render sample '+JSON.stringify(metrics));
-  });
+  },{defaultGraphics:true});
 });
 
 function mockSteeringSensors(options){
@@ -689,3 +700,142 @@ test('reported site sensor block is explicit and rechecking access enables the s
     await shot(page,'physical-gyro-diagnostics');
   },{mock:mockSteeringSensors,mockOptions:{browserManaged:true,browserSensorAccess:'denied'}});
 });
+
+function lowGraphics(){
+  localStorage.setItem('apexlane.graphics.v1',JSON.stringify({quality:'low',fpsLimit:30}));
+}
+
+test('Phase 21D sky maps reach a texture plateau on all four tracks', {timeout:70000}, async()=>{
+  await usingPage(async page=>{
+    page.setDefaultTimeout(12000);
+    const expected={
+      sunset:[[46,58,92],[198,90,58],[242,166,90]],
+      day:[[58,123,213],[127,178,224],[207,230,245]],
+      night:[[5,7,15],[13,22,38],[28,42,68]],
+    };
+    const samples=await page.evaluate(async()=>{
+      const tracks=['horizon','metro','canyon','alpine'];
+      const samples=[];
+      const frameAfter=async frame=>{
+        const until=performance.now()+4000;
+        while(mobileTest.sky().frame<=frame){
+          if(performance.now()>until) throw Error('Rendered frame did not advance');
+          await new Promise(requestAnimationFrame);
+        }
+        return mobileTest.sky();
+      };
+      let last=await frameAfter(mobileTest.sky().frame);
+      // Prime the renderer's per-material resources on every track before taking the series.
+      for(let cycle=-1;cycle<10;cycle++){
+        for(const track of tracks){
+          document.querySelector('[data-track="'+track+'"]').click();
+          const trackOnly=await frameAfter(last.frame);
+          samples.push({cycle,expectedTrack:track,expectedEnv:last.env,previousId:last.id,same:true,...trackOnly});
+          last=trackOnly;
+          for(const env of ['day','night','sunset']){
+            document.querySelector('[data-env="'+env+'"]').click();
+            const next=await frameAfter(last.frame);
+            samples.push({cycle,expectedTrack:track,expectedEnv:env,previousId:last.id,same:false,...next});
+            last=next;
+          }
+        }
+      }
+      return samples;
+    });
+    const counts={};
+    for(const sample of samples){
+      assert.equal(sample.track,sample.expectedTrack);
+      assert.equal(sample.env,sample.expectedEnv);
+      assert.equal(sample.id===sample.previousId,sample.same);
+      assert.ok(sample.uploaded,sample.track+' / '+sample.env+' rendered its sky');
+      assert.ok(sample.stops.flat().every((value,i)=>Math.abs(value-expected[sample.env].flat()[i])<=3));
+      if(sample.cycle>=0){
+        const key=sample.track+'/'+sample.env+(sample.same?'/track-change':'');
+        (counts[key]??=[]).push(sample.count);
+      }
+    }
+    const ranges=Object.fromEntries(Object.entries(counts).map(([key,series])=>[key,[...new Set(series)]]));
+    console.log('Phase 21D sky:', JSON.stringify(ranges), samples[0].gpu);
+    assert.equal(Object.keys(counts).length,16);
+    for(const [key,series] of Object.entries(counts)){
+      assert.deepEqual(series,Array(10).fill(series[0]),key);
+    }
+  },{desktop:true,width:900,height:520,reducedMotion:'reduce',mock:lowGraphics});
+});
+
+for(const desktop of [true,false]){
+  test('Phase 21D dialog keyboard focus at '+(desktop?'900×520 desktop':'568×320 mobile'), {timeout:65000}, async()=>{
+    await usingPage(async page=>{
+      page.setDefaultTimeout(12000);
+      const focus=async id=>{
+        try {
+          await page.waitForFunction(id=>document.activeElement.id===id,id);
+        } catch(error) {
+          const details=await page.evaluate(id=>{
+            const target=document.getElementById(id);
+            return {expected:id,active:document.activeElement?.id||document.activeElement?.tagName,
+              state:mobileTest.inspect().state,portrait:document.documentElement.hasAttribute('data-portrait'),
+              overlay:window.ApexDialogs.current()?.id,visible:!!target.getClientRects().length,
+              inert:target.closest('[inert]')?.id,documentFocus:document.hasFocus()};
+          },id);
+          throw new Error('Dialog focus mismatch: '+JSON.stringify(details),{cause:error});
+        }
+      };
+      const press=key=>page.keyboard.press(key);
+      const open=async id=>{
+        await page.locator('#'+id).focus();
+        await press('Enter');
+      };
+      const wrap=async (sheet,first,last,name)=>{
+        await focus(first);
+        const dialog=page.getByRole('dialog',{name,exact:true});
+        assert.equal(await dialog.getAttribute('id'),sheet);
+        assert.equal(await dialog.getAttribute('aria-modal'),'true');
+        assert.equal(await page.locator('#menu').getAttribute('inert'),'');
+        await press('Shift+Tab');
+        await focus(last);
+        await press('Tab');
+        await focus(first);
+        for(let i=0;i<9;i++){
+          await press('Tab');
+          assert.ok(await dialog.evaluate(el=>el.contains(document.activeElement)));
+        }
+      };
+      await page.locator('.cinema-nav [data-go="multi"]').focus();
+      await press('Enter');
+      await open('btnOnline');
+      await wrap('onlineSheet','playerName','btnOnlineClose','Play with Friends');
+      await press('Escape');
+      await focus('btnOnline');
+      assert.equal(await page.locator('#menu').getAttribute('inert'),null);
+      await press('Escape');
+      await page.locator('.cinema-nav [data-go="play"]').focus();
+      await press('Enter');
+      await open('btnSingle');
+      await page.waitForFunction(()=>mobileTest.inspect().state==='racing');
+      // Native fullscreen can reserve Escape for the browser. Verify dialog keys in the page.
+      if(await page.evaluate(()=>!!(document.fullscreenElement||document.webkitFullscreenElement))){
+        await page.locator('#btnFullscreen').click();
+        await page.waitForFunction(()=>!document.documentElement.hasAttribute('data-fullscreen'));
+        console.log(engine+' dialog focus fixture exited native fullscreen before testing Escape');
+      }
+      await page.locator('#btnPause').focus();
+      await press('Escape');
+      await wrap('pauseSheet','btnResume','btnQuit','Paused');
+      await press('ArrowUp');
+      await press('KeyW');
+      assert.equal(await page.evaluate(()=>mobileTest.inspect().keys.gas),false);
+      await press('Escape');
+      await focus('btnPause');
+      assert.equal(await page.evaluate(()=>mobileTest.inspect().state),'racing');
+      await press('Escape');
+      await open('btnEndRun');
+      await wrap('finishSheet','btnAgain','btnFinishMenu','Run complete');
+      await press('Escape');
+      assert.equal(await page.locator('#finishSheet').isVisible(),true);
+      await open('btnFinishMenu');
+      await page.waitForFunction(()=>document.querySelector('.cinema-nav').contains(document.activeElement));
+      assert.equal(await page.locator('#menu').getAttribute('inert'),null);
+    },{desktop,width:desktop?900:568,height:desktop?520:320,reducedMotion:'reduce',mock:lowGraphics});
+  });
+}

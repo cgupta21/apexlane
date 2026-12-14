@@ -14,6 +14,7 @@ const sources = [
   'src/game/world/ramps.js',
   'src/game/vehicles/actors.js',
   'src/game/multiplayer/online.js',
+  'src/game/multiplayer/interactions.js',
   'src/game/controls/input.js',
   'src/game/controls/gamepad.js'
 ].map(p => fs.readFileSync(p, 'utf8')).join('\n');
@@ -189,6 +190,25 @@ sandbox.togglePause();
 listeners.keydown[0]({ code: 'KeyW', target: {}, preventDefault() {} });
 assert.equal(sandbox.gamepadState.activeSource, 'keyboard');
 assert.equal(sandbox.gamepadState.gas, 0);
+
+// The online pause sheet is a gamepad menu even while the race clock runs.
+sandbox.mode = 'online';
+const pauseSheet = getEl('pauseSheet');
+const resume = getEl('btnResume'), quit = getEl('btnQuit');
+pauseSheet.classList.add('open');
+pauseSheet.querySelectorAll = () => [resume, quit];
+resume.focus();
+pad.buttons[1].pressed = false;
+pad.buttons[13].pressed = true;
+sandbox.updateGamepad(nowMs + 150);
+assert.equal(doc.activeElement, quit);
+assert.equal(sandbox.gamepadState.gas, 0);
+pad.buttons[13].pressed = false;
+pad.buttons[1].pressed = true;
+sandbox.updateGamepad(nowMs + 170);
+assert.equal(pauseSheet.classList.contains('open'), false);
+assert.equal(sandbox.state, 'racing');
+assert.equal(sandbox.P.nitroActive, false);
 
 // 8. Disconnection clears state safely & unsupported fallback does not throw
 mockPads = [];

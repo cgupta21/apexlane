@@ -1,0 +1,10 @@
+/index.html text eol=lf
+/sw.js text eol=lf
+/manifest.webmanifest text eol=lf
+/css/*.css text eol=lf
+/js/*.js text eol=lf
+/js/ui/*.js text eol=lf
+/libs/*.js text eol=lf
+/assets/branding/*.svg text eol=lf
+/THIRD-PARTY-NOTICES.md text eol=lf
+/licenses/*.txt text eol=lf

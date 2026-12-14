@@ -177,7 +177,8 @@ function spawnPickups(random){
   random=random||Math.random;
   for(var k=0;k<8;k++){
     var mesh=makePickup(); scene.add(mesh);
-    pickups.push({mesh:mesh,dist:170+k*230+spawnRange(random,0,70),x:spawnPick(random,LANES),taken:false,spin:spawnRange(random,0,6)});
+    pickups.push({id:k,mesh:mesh,dist:170+k*230+spawnRange(random,0,70),x:spawnPick(random,LANES),
+      taken:false,owner:0,pending:0,spin:spawnRange(random,0,6)});
   }
 }
 initHeadLightPool();

@@ -10,7 +10,8 @@ const sources = [
   'src/game/core/physics.js',
   'src/game/world/ramps.js',
   'src/game/vehicles/actors.js',
-  'src/game/multiplayer/online.js'
+  'src/game/multiplayer/online.js',
+  'src/game/multiplayer/interactions.js'
 ].map(p => fs.readFileSync(p, 'utf8')).join('\n');
 
 const els = new Map();
@@ -120,23 +121,25 @@ assert.ok(sandbox.profile.achievements.clean_driver > 0);
 
 // 4. Online duplicate prevention via raceId & no profile leak
 const offer = {
-  raceId: 'race-xyz-1', seed: 99, track: 'alpine', road: 'straight', env: 'day', diff: 'legend', nitro: 'overdrive',
-  hostCar: 0, hostColor: 0xff6a00, hostName: 'H', hostCustom: null,
-  guestCar: 1, guestColor: 0x1450c8, guestName: 'G', guestCustom: null,
+  id: 'race-xyz-1', seed: 99, track: 'alpine', road: 'straight', env: 'day', diff: 'legend', nitro: 'overdrive',
+  host: { name: 'H' }, guest: { name: 'G' },
   grid: Array.from({ length: 8 }, (_, i) => ({ dist: -i * 4, x: i % 2 ? 2.2 : -2.2 }))
 };
 sandbox.isHost = true;
-sandbox.onlineRace = { offer, grid: offer.grid, goAt: null };
-sandbox.resetRace('online', sandbox.onlineRace);
-sandbox.state = 'racing';
-sandbox.P.dist = 3000; sandbox.P.finished = true; sandbox.P.finishTime = 40.0; sandbox.raceTime = 40.0;
-sandbox.finishRace();
+function finishOnlineFixture() {
+  sandbox.onlineRace = { id: offer.id, offer, grid: offer.grid, goAt: -41000, finishTimes: {}, finishDeadline: null };
+  sandbox.resetRace('online', sandbox.onlineRace);
+  sandbox.state = 'racing';
+  sandbox.P.dist = 3000; sandbox.raceTime = 40;
+  sandbox.bots.forEach(bot => { bot.finished = true; });
+  sandbox.receiveGuestFinish({ dist: 3000, timeMs: 40500 }, 0);
+  sandbox.finishRace();
+}
+finishOnlineFixture();
 assert.equal(sandbox.profile.stats.onlineCompleted, 1);
 assert.ok(sandbox.profile.achievements.friendly_rival > 0);
 // Replaying same raceId must not duplicate
-sandbox.resetRace('online', sandbox.onlineRace);
-sandbox.state = 'racing';
-sandbox.finishRace();
+finishOnlineFixture();
 assert.equal(sandbox.profile.stats.onlineCompleted, 1);
 
 // 5. History cap at 100 & all 20 achievements + APEX LEGEND
@@ -173,5 +176,45 @@ assert.ok(store.has('apexlane.audio.v1'), 'audio preserved on career reset');
 assert.ok(store.has('apexlane.tilt.v1'), 'controls preserved on career reset');
 assert.equal(sandbox.importProfileJSON(exported).ok, true);
 assert.equal(Object.keys(sandbox.profile.achievements).length, 20);
+
+// 7. AUD-009: quota failure leaves the previous save intact and the import usable in memory.
+const key = 'apexlane.profile.v1', legacyKey = 'apexlane.records.v1';
+const previousSave = store.get(key), write = sandbox.localStorage.setItem;
+const backup = { version: 1, stats: { racesStarted: 9 }, records: { 'tt:horizon:straight:apex:3000:pro': 29 } };
+function quotaError() { throw new DOMException('Fixture storage is full', 'QuotaExceededError'); }
+sandbox.localStorage.setItem = (k, v) => k === key || k === legacyKey ? quotaError() : write(k, v);
+const imported = sandbox.importProfileJSON(JSON.stringify(backup));
+assert.equal(imported.ok, true);
+assert.equal(imported.persisted, false);
+assert.equal(sandbox.profile.stats.racesStarted, 9);
+assert.equal(JSON.parse(sandbox.exportProfileJSON()).stats.racesStarted, 9);
+assert.equal(store.get(key), previousSave);
+assert.equal(sandbox.getRecord('timetrial'), 29);
+assert.equal(sandbox.saveProfileNow(), false);
+
+sandbox.resetRace('timetrial');
+sandbox.state = 'racing';
+sandbox.P.dist = 3000;
+sandbox.P.finishTime = 28;
+sandbox.finishRace();
+assert.equal(sandbox.getRecord('timetrial'), 28, 'the in-session best survives failing writes');
+assert.equal(sandbox.profile.history.length, 1);
+const get = sandbox.localStorage.getItem;
+sandbox.localStorage.getItem = () => { throw new DOMException('Disabled', 'SecurityError'); };
+assert.equal(sandbox.saveProfileNow(), false);
+assert.equal(sandbox.profile.history.length, 1);
+sandbox.localStorage.getItem = get;
+sandbox.localStorage.setItem = (k, v) => k === legacyKey ? quotaError() : write(k, v);
+assert.equal(sandbox.saveProfileNow(), true, 'the primary record no longer depends on the legacy mirror');
+assert.equal(sandbox.saveProfileNow(), true);
+assert.equal(JSON.parse(store.get(key)).history.length, 1);
+assert.equal(sandbox.loadProfile().records['tt:horizon:straight:apex:3000:pro'], 28);
+
+const competingSave = JSON.stringify({ ...JSON.parse(store.get(key)), stats: { racesStarted: 50 } });
+store.set(key, competingSave);
+assert.equal(sandbox.saveProfileNow(), false, 'an older tab cannot replace a newer stored snapshot');
+assert.equal(store.get(key), competingSave);
+assert.equal(sandbox.profile.history.length, 1);
+assert.ok(store.has('apexlane.custom.v1'));
 
 console.log('statistics-regression.mjs: ALL PASSED');

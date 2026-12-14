@@ -72,6 +72,7 @@ var weatherState={
   current:'clear',target:'clear',blend:1,
   wetness:0,fogWeight:0,rainAmt:0,snowAmt:0,sandAmt:0,
   lightningFlash:0,nextLightningT:8,
+  lightningCount:0,lastLightningAt:null,
   activeParticles:0
 };
 
@@ -81,7 +82,10 @@ function resetWeatherState(w,seed,tId){
   weatherState.seed=(seed>>>0)||1337;
   weatherState.elapsed=0;
   weatherState.lightningFlash=0;
-  weatherState.nextLightningT=6+(weatherSeededRand(weatherState.seed)()*7);
+  weatherState.lightningRand=weatherSeededRand(weatherState.seed^0x67a3d91b);
+  weatherState.nextLightningT=6+weatherState.lightningRand()*7;
+  weatherState.lightningCount=0;
+  weatherState.lastLightningAt=null;
   if(useW==='dynamic'){
     weatherState.schedule=buildWeatherSchedule(tId||trackId,weatherState.seed);
     weatherState.current=weatherState.schedule[0].cond;
@@ -167,10 +171,9 @@ function disposeWeatherResources(){
 }
 
 function stepWeather(dt){
-  if(typeof initWeatherParticles==='function') initWeatherParticles();
-  if(state==='racing'&&!document.hidden){
-    weatherState.elapsed+=dt;
-  }
+  var settling=mode==='online'&&isHost&&state==='finished'&&onlineRace&&!onlineRace.result;
+  if((state!=='racing'&&!settling)||(mode==='online'?!isHost:document.hidden)) return;
+  weatherState.elapsed+=dt;
   if(weatherState.mode==='dynamic'&&weatherState.schedule.length){
     var totalT=weatherState.schedule[weatherState.schedule.length-1].end||1;
     var tMod=weatherState.elapsed%totalT;
@@ -189,27 +192,46 @@ function stepWeather(dt){
   if(weatherState.blend<1){
     weatherState.blend=Math.min(1,weatherState.blend+dt*0.22);
   }
-  var pA=weatherParams(weatherState.current), pB=weatherParams(weatherState.target);
-  var b=weatherState.blend;
+  if(weatherState.target==='storm'&&weatherState.blend>0.4){
+    weatherState.nextLightningT-=dt;
+    if(weatherState.nextLightningT<=0){
+      weatherState.nextLightningT+=7+weatherState.lightningRand()*9;
+      weatherState.lightningCount++;
+      weatherState.lastLightningAt=weatherState.elapsed;
+      if(typeof thunderSfx==='function') thunderSfx();
+    }
+  }
+  updateWeatherEffects();
+}
+function weatherReducedMotion(){
+  try{ return !!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  catch(e){ return false; }
+}
+function updateWeatherEffects(){
+  var pA=weatherParams(weatherState.current), pB=weatherParams(weatherState.target), b=weatherState.blend;
   weatherState.wetness=lerp(pA.wet,pB.wet,b);
   weatherState.fogWeight=lerp(pA.fog,pB.fog,b);
   weatherState.rainAmt=lerp(pA.rain,pB.rain,b);
   weatherState.snowAmt=lerp(pA.snow,pB.snow,b);
   weatherState.sandAmt=lerp(pA.sand,pB.sand,b);
+  var last=weatherState.lastLightningAt;
+  weatherState.lightningFlash=last!==null&&lightningFlashesEnabled&&!weatherReducedMotion()
+    ?Math.max(0,0.65-(weatherState.elapsed-last)*3.2):0;
+}
 
-  /* Lightning in Thunderstorm (respects accessibility toggle & reduced motion) */
-  var reduced=false;
-  try{ reduced=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){}
-  if(weatherState.lightningFlash>0) weatherState.lightningFlash=Math.max(0,weatherState.lightningFlash-dt*3.2);
-  if(state==='racing'&&weatherState.target==='storm'&&b>0.4){
-    weatherState.nextLightningT-=dt;
-    if(weatherState.nextLightningT<=0){
-      weatherState.nextLightningT=7+Math.random()*9;
-      if(lightningFlashesEnabled&&!reduced) weatherState.lightningFlash=0.65;
-      if(typeof thunderSfx==='function') thunderSfx();
-    }
-  }
+function receiveRaceWeather(row){
+  var newThunder=row[4]>weatherState.lightningCount&&row[5]!==null&&row[3]-row[5]<=0.75;
+  weatherState.current=row[0]; weatherState.target=row[1]; weatherState.blend=row[2];
+  weatherState.elapsed=row[3]; weatherState.lightningCount=row[4]; weatherState.lastLightningAt=row[5];
+  updateWeatherEffects();
+  if(newThunder&&state==='racing'&&typeof thunderSfx==='function') thunderSfx();
+}
 
+function renderWeather(dt){
+  initWeatherParticles();
+  var pA=weatherParams(weatherState.current), pB=weatherParams(weatherState.target), b=weatherState.blend;
+  var reduced=weatherReducedMotion();
+  var flash=state==='racing'&&lightningFlashesEnabled&&!reduced?weatherState.lightningFlash:0;
   /* Apply atmosphere to scene fog, sun, hemi, and wet asphalt */
   if(typeof scene!=='undefined'&&scene.fog&&typeof ENVS!=='undefined'&&ENVS[envName]){
     var e=ENVS[envName];
@@ -228,12 +250,11 @@ function stepWeather(dt){
     if(typeof sun!=='undefined'&&typeof hemi!=='undefined'){
       var sunM=lerp(pA.sunMul,pB.sunMul,b);
       var hemiM=lerp(pA.hemiMul,pB.hemiMul,b);
-      var flash=weatherState.lightningFlash;
       sun.intensity=e.sunI*sunM+flash*1.8;
       hemi.intensity=e.hemiI*hemiM+flash*1.1;
     }
     if(typeof renderer!=='undefined'&&renderer.toneMappingExposure!==undefined){
-      renderer.toneMappingExposure=e.exposure*lerp(pA.expMul,pB.expMul,b)+weatherState.lightningFlash*0.18;
+      renderer.toneMappingExposure=e.exposure*lerp(pA.expMul,pB.expMul,b)+flash*0.18;
     }
   }
 

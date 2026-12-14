@@ -13,7 +13,8 @@ const sources = [
   'src/game/core/physics.js',
   'src/game/world/ramps.js',
   'src/game/vehicles/actors.js',
-  'src/game/multiplayer/online.js'
+  'src/game/multiplayer/online.js',
+  'src/game/multiplayer/interactions.js'
 ].map(p => fs.readFileSync(p, 'utf8')).join('\n');
 
 const els = new Map();
@@ -124,10 +125,12 @@ assert.ok(sandbox.weatherState.elapsed >= 35.0);
 sandbox.resetWeatherState('storm', 100, 'horizon');
 sandbox.gfxActiveTier = 'low';
 sandbox.stepWeather(0.1);
+sandbox.renderWeather(0.1);
 const lowCount = sandbox.weatherState.activeParticles;
 assert.ok(sandbox.scene.fog.near >= 22 && sandbox.scene.fog.far >= 145, 'essential visibility preserved on Low');
 sandbox.gfxActiveTier = 'high';
 sandbox.stepWeather(0.1);
+sandbox.renderWeather(0.1);
 const highCount = sandbox.weatherState.activeParticles;
 assert.ok(highCount > lowCount, 'particle density scales with graphics quality');
 
@@ -179,19 +182,88 @@ assert.ok(Number.isFinite(sandbox.onlineRace.offer.weatherSeed));
 sandbox.isHost = false;
 sandbox.onlineRace.goAt = 100;
 sandbox.onlineRace.lastWorldSeq = 0;
-sandbox.receiveWorldSnapshot({
-  t: 'world', id: sandbox.onlineRace.id, seq: 1, elapsed: 500,
-  w: ['clear', 'sand', 0.65, 18.5],
+sandbox.state = 'racing';
+const snapshot = {
+  t: 'world', id: sandbox.onlineRace.id, seq: 1, elapsed: 19000,
+  w: ['clear', 'sand', 0.65, 18.5, 0, null],
+  impacts: [],
   pickups: sandbox.pickups.map(() => 0),
-  bots: sandbox.bots.map(() => [0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0])
-}, 600);
+  bots: sandbox.bots.map(() => [0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, [0, 0, 0, 0]])
+};
+sandbox.receiveWorldSnapshot(snapshot, 19100);
 assert.equal(sandbox.weatherState.target, 'sand');
 assert.equal(sandbox.weatherState.blend, 0.65);
+let guestThunder=0;
+const originalThunder=sandbox.thunderSfx;
+sandbox.thunderSfx=()=>guestThunder++;
+const stormSnapshot={...snapshot,seq:2,elapsed:19300,w:['sand','storm',0.7,18.8,1,18.8]};
+sandbox.receiveWorldSnapshot(stormSnapshot,19400);
+sandbox.receiveWorldSnapshot({...stormSnapshot,seq:3,elapsed:19400,w:['sand','storm',0.73,18.9,1,18.8]},19500);
+sandbox.receiveWorldSnapshot(stormSnapshot,19500);
+sandbox.stepWeather(1);
+assert.equal(guestThunder,1,'repeated and reordered snapshots play one host thunder event');
+assert.equal(sandbox.weatherState.elapsed,18.9,'guest simulation does not independently advance weather');
+sandbox.thunderSfx=originalThunder;
 
 // 7. Resource cleanup on quitToMenu & thunderSfx mute safety
 sandbox.quitToMenu();
 assert.equal(sandbox.weatherState.activeParticles, 0);
 sandbox.muted = true;
 sandbox.thunderSfx(); // should safely no-op
+
+
+// 8. Run the real frame scheduler at all nine callback/render combinations.
+const weatherCode=fs.readFileSync('src/game/world/weather.js','utf8');
+const frameCode=fs.readFileSync('src/game/core/game-loop.js','utf8');
+function runWeatherClock(hz,cap,weather,seconds){
+  let clock=0;
+  const thunder=[], noop=()=>{};
+  const err={style:{},textContent:''};
+  const sim={
+    window:{matchMedia:()=>({matches:false})}, document:{hidden:false},
+    performance:{now:()=>clock}, requestAnimationFrame:noop,
+    state:'racing',mode:'single',raceTime:0,trackId:'canyon',
+    P:{speed:20,score:0},eventCd:0,toastTimer:0, GAME_MODES:{single:{endless:true}},
+    gfxSettings:{fpsLimit:cap},renderer:{render:noop}, scene:{},camera:{},
+    lerp:(a,b,t)=>a+(b-a)*t,$:id=>id==='errbox'?err:null,
+    updateRemote:noop,updatePlayer:noop,updateBots:noop,updateTraffic:noop,updatePickups:noop,
+    checkCollisions:noop,updateHUD:noop,updateWorld:noop,updateVehicleHeadlights:noop,
+    updateFlames:noop,updateSmoke:noop,thunderSfx:()=>thunder.push(sim.weatherState.lastLightningAt)
+  };
+  vm.createContext(sim);
+  vm.runInContext(weatherCode+'\n'+frameCode,sim);
+  sim.resetWeatherState(weather,4242,'canyon');
+  const snapshots=[];
+  for(let i=1;i<=seconds*hz;i++){
+    // A tiny positive epsilon absorbs floating-point representation of the exact final tick.
+    clock=i*1000/hz+(i%hz===0?0.000001:0);
+    sim.frame(clock);
+    if(i%hz===0) snapshots.push([sim.weatherState.current,sim.weatherState.target,sim.weatherState.blend]);
+  }
+  const elapsed=sim.weatherState.elapsed;
+  const count=thunder.length;
+  sim.state='paused';
+  for(let i=1;i<=hz*2;i++){clock=(seconds+i/hz)*1000;sim.frame(clock);}
+  assert.equal(sim.weatherState.elapsed,elapsed);
+  assert.equal(thunder.length,count);
+  assert.equal(err.style.display,undefined,err.textContent);
+  return {elapsed,clock:sim.raceTime,snapshots,thunder};
+}
+for(const [weather,seconds] of [['dynamic',110],['storm',65]]){
+  const baseline=runWeatherClock(120,0,weather,seconds);
+  assert.ok(Math.abs(baseline.elapsed-seconds)<1e-8,JSON.stringify({weather,time:baseline.elapsed}));
+  if(weather==='storm') assert.ok(baseline.thunder.length>=4);
+  else assert.ok(new Set(baseline.snapshots.map(row=>row[1])).size>1);
+  for(const hz of [30,60,120]) for(const cap of [30,60,0]){
+    const run=runWeatherClock(hz,cap,weather,seconds);
+    assert.equal(run.elapsed,run.clock,'weather moves with simulation time');
+    assert.deepEqual(run,baseline,weather+' '+hz+' Hz / cap '+cap);
+  }
+  console.log(weather,baseline.elapsed.toFixed(2)+'s',baseline.thunder.length+' thunder events across all 9 schedules');
+}
+for(const cap of [0,60,30]){
+  const result=runWeatherClock(60,cap,'dynamic',10);
+  assert.ok(Math.abs(result.elapsed-10)<1e-9);
+}
 
 console.log('weather-regression.mjs: ALL PASSED');

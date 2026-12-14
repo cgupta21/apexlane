@@ -9,7 +9,8 @@ const sources = [
   'src/game/core/physics.js',
   'src/game/world/ramps.js',
   'src/game/vehicles/actors.js',
-  'src/game/multiplayer/online.js'
+  'src/game/multiplayer/online.js',
+  'src/game/multiplayer/interactions.js'
 ].map(p => fs.readFileSync(p, 'utf8')).join('\n');
 
 const stubEl = () => ({

@@ -5,6 +5,7 @@ function frame(now){
   requestAnimationFrame(frame);
   try{
     var dt=Math.min((now-lastT)/1000,0.1); lastT=now;
+    var alreadyFinished=state==='finished';
     if(typeof updateGamepad==='function') updateGamepad(now);
     if(typeof tiltSteering!=='undefined'&&tiltSteering) tiltSteering.update(performance.now());
     if(state==='intro'){
@@ -65,10 +66,12 @@ function frame(now){
         raceTime+=STEP;
         if(typeof profileStepDriving==='function') profileStepDriving(STEP);
         updatePlayer(STEP);
+        if(typeof stepWeather==='function') stepWeather(STEP);
         if(mode!=='online'||isHost) updateBots(STEP);
         updateTraffic(STEP);
         updatePickups(STEP);
         checkCollisions();
+        if(mode==='drift') stepDriftScore(STEP);
         if(mode==='elimination'&&state==='racing'){
           elimTimer-=STEP;
           if(elimTimer<=0){ elimTimer+=30; eliminateLastRacer(); }
@@ -81,13 +84,22 @@ function frame(now){
       var gmNow=GAME_MODES[mode];
       if(gmNow&&!gmNow.endless&&!P.finished&&P.dist>=activeRaceDist()){
         P.finished=true; P.finishTime=raceTime;
-        if(mode==='online') sendOnlinePosition(now);
         finishRace();
       }
       updateHUD();
     }
     if(state==='finished'){
       updateRemote(dt,now);
+      if(alreadyFinished&&mode==='online'&&isHost&&onlineRace&&!onlineRace.result){
+        acc+=dt;
+        while(acc>=STEP){
+          raceTime+=STEP;
+          if(typeof stepWeather==='function') stepWeather(STEP);
+          updateBots(STEP);
+          stepOnlineContacts();
+          acc-=STEP;
+        }
+      }
       if(finishCamT>0){
         if(!document.hidden&&!(window.ApexMobile&&window.ApexMobile.isPortrait())) finishCamT-=dt;
         P.dist+=P.speed*dt*0.35;
@@ -95,6 +107,7 @@ function frame(now){
         if(finishCamT<=0) openFinishSheet();
       }
     }
+    if(mode==='online'&&(state==='racing'||state==='finished')) updateOnlineResult(now);
     if(toastTimer>0){ toastTimer-=dt; if(toastTimer<=0){ $('toast').style.opacity='0'; $('toast').classList.remove('active'); } }
     if(typeof stepAchievementBanner==='function') stepAchievementBanner(dt);
     updateFlames(dt);
@@ -104,7 +117,7 @@ function frame(now){
       var renderDt=now-lastRenderT;
       lastRenderT=now;
       updateVehicleHeadlights();
-      if(typeof stepWeather==='function') stepWeather(dt);
+      if(typeof renderWeather==='function') renderWeather(Math.min(renderDt/1000,0.1));
       updateWorld(dt,now);
       renderer.render(scene,camera);
       if(typeof sampleAutoGfx==='function') sampleAutoGfx(renderDt,now);

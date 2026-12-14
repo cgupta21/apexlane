@@ -10,6 +10,7 @@ const sources = [
   'src/game/world/ramps.js',
   'src/game/vehicles/actors.js',
   'src/game/multiplayer/online.js',
+  'src/game/multiplayer/interactions.js',
   'src/game/core/game-loop.js'
 ].map(p => fs.readFileSync(p, 'utf8')).join('\n');
 
@@ -17,7 +18,7 @@ const storage = new Map();
 const stubEl = () => ({
   style: {}, textContent: '', innerHTML: '', value: '', hidden: false,
   classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-  querySelectorAll: () => [], appendChild() {}, remove() {}, setAttribute() {},
+  querySelectorAll: () => [], appendChild() {}, remove() {}, setAttribute() {}, addEventListener() {},
   getContext: () => new Proxy({}, { get: (_, prop) => prop === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {} })
 });
 const stubMesh = function () { return { position: { set() {} }, scale: { set() {} }, rotation: {}, userData: {}, add() {}, visible: true }; };
@@ -101,17 +102,99 @@ m.state = 'racing';
 // Stationary steering must not score drift points
 m.P.speed = 0; m.P.heading = 0.4;
 m.updatePlayer(1 / 60);
+sandbox.stepDriftScore(1 / 60);
 assert.equal(m.P.driftBank, 0, 'Stationary steering must not farm drift score');
 // Valid high-speed drift through an S-bend accumulates bank & combo, then banks on exit
 m.P.speed = 45; m.P.airborne = false; m.P.x = 0;
-for (let i = 0; i < 95; i++) {
+sandbox.keys.gas = true;
+sandbox.keys.drift = true;
+for (let i = 0; i < 120; i++) {
+  // Hold a sustained intentional slide within the lane of this scoring fixture.
+  m.P.x = 0;
+  sandbox.keys.right = true;
   m.P.heading = i < 48 ? 0.22 : -0.22;
   m.updatePlayer(1 / 60);
+  sandbox.stepDriftScore(1 / 60);
 }
 assert.ok(m.P.driftBank > 0, 'Valid drift must accumulate bank');
 assert.ok(m.P.driftCombo >= 2, 'Sustained drift must build combo');
 m.P.heading = 0; m.P.slip = 0;
+sandbox.keys.drift = false;
 m.updatePlayer(1 / 60);
+sandbox.stepDriftScore(1 / 60);
 assert.ok(m.P.driftScore > 0 && m.P.driftBank === 0, 'Exiting drift cleanly must bank score');
+
+
+// The Phase 21A 140-tick ordinary steering reproducer.
+m.resetRace('drift');
+m.state='racing';
+m.P.speed=36;
+Object.assign(sandbox.keys,{gas:true,right:true,left:false,drift:false});
+for(let i=0;i<240;i++){
+  if(i===140) sandbox.keys.right=false;
+  m.updatePlayer(1/120);
+  sandbox.stepDriftScore(1/120);
+}
+assert.equal(m.P.driftBank,0);
+assert.equal(m.P.driftScore,0);
+console.log('Ordinary steering fixture: '+m.P.driftScore+' drift points (baseline 74)');
+
+// Feed real input handlers through isolated keyboard, touch and standard-gamepad fixtures.
+const keysListeners=new Map(), windowListeners=new Map(), touchListeners=new Map();
+const driftButton={...stubEl(),dataset:{k:'drift'},addEventListener:(key,fn)=>touchListeners.set(key,fn)};
+const pad={id:'Test standard pad',index:0,mapping:'standard',connected:true,axes:[0.95,0],
+  buttons:Array.from({length:16},()=>({pressed:false,value:0}))};
+sandbox.document.addEventListener=(key,fn)=>keysListeners.set(key,fn);
+sandbox.document.querySelectorAll=selector=>selector==='.tbtn'?[driftButton]:[];
+sandbox.window.addEventListener=(key,fn)=>windowListeners.set(key,fn);
+sandbox.screen={orientation:null};
+sandbox.initAudio=()=>{};
+sandbox.navigator.getGamepads=()=>[pad];
+vm.runInContext(['input','gamepad'].map(n=>fs.readFileSync('src/game/controls/'+n+'.js','utf8')).join('\n'),sandbox);
+
+const keyEvent={code:'ShiftLeft',preventDefault(){}};
+const touchEvent={button:0,pointerId:1,preventDefault(){}};
+function startSlide(name){
+  m.resetRace('drift');
+  m.state='racing';
+  m.P.speed=44;
+  if(name==='gamepad'){
+    pad.buttons[0]={pressed:true,value:1};
+    pad.buttons[7]={pressed:true,value:0.9};
+    sandbox.updateGamepad(0);
+  }else{
+    Object.assign(sandbox.keys,{gas:true,right:true});
+    if(name==='keyboard') keysListeners.get('keydown')(keyEvent);
+    else touchListeners.get('pointerdown')(touchEvent);
+  }
+  for(let i=0;i<230;i++){
+    m.P.x=0;
+    m.P.heading=0;
+    m.updatePlayer(1/120);
+    sandbox.stepDriftScore(1/120);
+  }
+  assert.equal(m.P.driftEligible,true,name);
+  assert.ok(m.P.driftBank>0&&m.P.driftCombo>=2,name);
+}
+for(const name of ['keyboard','touch','gamepad']){
+  startSlide(name);
+  if(name==='keyboard') keysListeners.get('keyup')(keyEvent);
+  else if(name==='touch') windowListeners.get('pointerup')(touchEvent);
+  else {
+    pad.buttons[0]={pressed:false,value:0};
+    sandbox.updateGamepad(2000);
+  }
+  m.updatePlayer(1/120);
+  sandbox.stepDriftScore(1/120);
+  assert.ok(m.P.driftScore>0&&m.P.driftBank===0&&!m.P.driftEligible,name+' clean bank');
+}
+for(const invalid of [{airborne:true},{angVel:3},{impactTimer:0.6}]){
+  startSlide('keyboard');
+  Object.assign(m.P,invalid);
+  sandbox.stepDriftScore(1/120);
+  assert.equal(m.P.driftBank,0);
+  assert.equal(m.P.driftScore,0);
+  assert.equal(m.P.driftEligible,false);
+}
 
 console.log('ALL PHASE 12 RACE MODES REGRESSION TESTS PASSED.');

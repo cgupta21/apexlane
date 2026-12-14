@@ -6,22 +6,57 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#10100E">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/svg+xml" href="assets/branding/favicon.svg">
-<link rel="alternate icon" href="assets/branding/favicon.ico">
-<link rel="apple-touch-icon" href="assets/branding/favicon.png">
+<meta name="apexlane-release" content="d550b9e8c1a7876b73674b6abfbefc02">
+<link rel="manifest" href="manifest.webmanifest?rev=d550b9e8c1a7876b73674b6abfbefc02">
+<script>
+if (window.isSecureContext && navigator.serviceWorker && location.protocol !== 'file:') {
+  window.apexReleaseRegistration = navigator.serviceWorker.register('./sw.js', {
+    scope: './', updateViaCache: 'none'
+  }).catch(() => null);
+  // The previous worker could serve new HTML with its cached, unversioned
+  // assets. SRI rejects that mix. Keep its original shell playable until
+  // the verified successor can activate through the normal tab lifecycle.
+  const legacyController = navigator.serviceWorker.controller;
+  if (legacyController) {
+    let checkingLegacy = false;
+    window.addEventListener('error', async event => {
+      if (checkingLegacy || !event.target?.integrity) return;
+      checkingLegacy = true;
+      try {
+        const root = new URL('./', location.href);
+        const original = await caches.match(root.href, { cacheName: 'apexlane-pwa-v1' });
+        if (!original) return;
+        const shell = await original.text();
+        if (navigator.serviceWorker.controller !== legacyController ||
+            document.querySelector('#hud.on') || shell.includes('name="apexlane-release"')) return;
+        document.open();
+        document.write(shell);
+        document.close();
+        document.addEventListener('click', event => {
+          if (!event.target.closest?.('#btnApplyUpdate')) return;
+          event.stopImmediatePropagation();
+          document.querySelector('#updateToast span').textContent = 'Close all APEXLANE tabs, then reopen to update';
+        }, true);
+      } catch { /* The browser may deny access to its legacy cache. */ }
+    }, true);
+  }
+}
+</script>
+<link rel="icon" type="image/svg+xml" href="assets/branding/favicon.svg?rev=d550b9e8c1a7876b73674b6abfbefc02">
+<link rel="alternate icon" href="assets/branding/favicon.ico?rev=d550b9e8c1a7876b73674b6abfbefc02">
+<link rel="apple-touch-icon" href="assets/branding/favicon.png?rev=d550b9e8c1a7876b73674b6abfbefc02">
 <title>APEXLANE</title>
-<script src="js/ui/mobile-viewport.js"></script>
-<link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/menu.css">
-<link rel="stylesheet" href="css/panels.css">
-<link rel="stylesheet" href="css/hud.css">
-<link rel="stylesheet" href="css/touch.css">
-<link rel="stylesheet" href="css/responsive.css">
-<link rel="stylesheet" href="css/cinematic.css">
-<link rel="stylesheet" href="css/branding.css">
-<link rel="stylesheet" href="css/mobile.css">
+<script src="js/ui/mobile-viewport.js?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-B2TglzwuZZ0fQan1iNIgs02+RQ5isuKBucBHbG8uRyA="></script>
+<link rel="stylesheet" href="css/fonts.css?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-P2uQJFGGxZsS0k9yOySBEWA9AJrVPxllrQLwYPQyRlc=">
+<link rel="stylesheet" href="css/base.css?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-b9YdjFrJWvp/Qa890EOW29ZjjocMpDKWNdpBAJ21ZNk=">
+<link rel="stylesheet" href="css/menu.css?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-vqGIueWOpV2kGprVuN81NzV1AbwgHUeUfZ/qpOJWr8E=">
+<link rel="stylesheet" href="css/panels.css?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-gaazrILIYIIlxrJJz6obq+g+JaZVWNWkeVgeLfd2US4=">
+<link rel="stylesheet" href="css/hud.css?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-e7dYYnnoGQULnyrppDD369qYX1FcgIE3crfNZPenfTo=">
+<link rel="stylesheet" href="css/touch.css?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-L02o/FuI71lB9BWsUL+T46tpWgRBec2AIXv0V4bSZ7w=">
+<link rel="stylesheet" href="css/responsive.css?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-tiw2EDT00faB6Pzbozwfc1Q7NtRSK8Ip4FTpPLOaD9M=">
+<link rel="stylesheet" href="css/cinematic.css?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-ZnT3VDwy21OW+N3MjxttNtXRQJtCURSKvKSYYqOkflQ=">
+<link rel="stylesheet" href="css/branding.css?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-PRZSi1OKgGoLPQvxPaFUH51znXla+/UesEE41L5fe2w=">
+<link rel="stylesheet" href="css/mobile.css?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-kNobVfeR9CsFGE4C4JB4uFxMadPWGRjg0mivZ4yW2ag=">
 
 
 </head>
@@ -30,7 +65,7 @@
 
 <div id="menu" data-view="home">
 <div class="cinema-shade" aria-hidden="true"></div>
-<header class="brand"><div class="cinema-brand"><h1><img src="assets/branding/logo-horizontal.svg" alt="APEXLANE"></h1><div class="gold-line" aria-hidden="true"></div></div><div class="menu-tools"><div class="envpick" id="envpick" role="group" aria-label="Time of day">
+<header class="brand"><div class="cinema-brand"><h1><img src="assets/branding/logo-horizontal.svg?rev=d550b9e8c1a7876b73674b6abfbefc02" alt="APEXLANE"></h1><div class="gold-line" aria-hidden="true"></div></div><div class="menu-tools"><div class="envpick" id="envpick" role="group" aria-label="Time of day">
       <button data-env="sunset" class="on">Sunset</button>
       <button data-env="day">Day</button>
       <button data-env="night">Night</button>
@@ -243,6 +278,7 @@
     <div class="row profile-actions">
       <button type="button" class="btn" id="btnProfileExport">Export JSON</button>
       <button type="button" class="btn" id="btnProfileImport">Import JSON</button>
+      <button type="button" class="btn" id="btnProfileRetry" hidden>Retry Save</button>
       <input type="file" id="profileImportFile" accept="application/json,.json" hidden>
       <button type="button" class="btn" id="btnProfileReset">Reset Career</button>
     </div>
@@ -254,6 +290,7 @@
       </div>
     </div>
     <p id="profileIOStatus" class="status" role="status"></p>
+    <p id="profileSaveStatus" class="status err" role="status" hidden></p>
   </div>
   <div class="profile-pane" data-ppane="records" hidden><div id="profileRecords"></div></div>
   <div class="profile-pane" data-ppane="vehicles" hidden><div id="profileVehicles"></div></div>
@@ -290,7 +327,7 @@
   <div id="countdown">3</div>
   <div id="introOverlay" hidden aria-live="polite">
     <div class="intro-meta">
-      <img src="assets/branding/logo-horizontal.svg" alt="APEXLANE" class="intro-logo">
+      <img src="assets/branding/logo-horizontal.svg?rev=d550b9e8c1a7876b73674b6abfbefc02" alt="APEXLANE" class="intro-logo">
       <div class="intro-track" id="introTrack">HORIZON HIGHWAY</div>
       <div class="intro-sub" id="introSub">CLASSIC RACE · APEX GT</div>
     </div>
@@ -326,7 +363,7 @@
   <div class="ach-desc" id="achDesc"></div>
 </div>
 <div id="updateToast" hidden role="status">
-  <span>New version ready</span>
+  <span id="pwaUpdateStatus">New version ready</span>
   <button type="button" class="btn primary" id="btnApplyUpdate">Update</button>
 </div>
 <div id="touch">
@@ -342,9 +379,9 @@
   </div>
 </div>
 
-<div class="sheet" id="onlineSheet">
+<div class="sheet" id="onlineSheet" role="dialog" aria-modal="true" aria-labelledby="onlineTitle" tabindex="-1">
   <div class="card">
-    <h2>Play with Friends</h2>
+    <h2 id="onlineTitle">Play with Friends</h2>
     <p>One of you creates a room and shares the 6-letter code. The other joins with it. You race live, peer to peer, with bots filling the rest of the grid.</p>
     <label for="playerName">Your name</label>
     <input id="playerName" maxlength="14" value="Racer" autocomplete="off">
@@ -367,16 +404,16 @@
   </div>
 </div>
 
-<div class="sheet" id="pauseSheet">
+<div class="sheet" id="pauseSheet" role="dialog" aria-modal="true" aria-labelledby="pauseTitle" tabindex="-1">
   <div class="card">
-    <h2>Paused</h2>
+    <h2 id="pauseTitle">Paused</h2>
     <p id="pauseInfo">Take a breath.</p>
     <div class="row"><button class="btn primary" id="btnResume">Resume</button><button class="btn" type="button" id="pauseSteeringCalibrate" hidden>Recalibrate tilt</button></div>
     <div class="row"><button class="btn" id="btnEndRun" style="display:none">End run</button><button class="btn" id="btnRestart">Restart</button><button class="btn" id="btnQuit">Main menu</button></div>
   </div>
 </div>
 
-<div class="sheet" id="finishSheet">
+<div class="sheet" id="finishSheet" role="dialog" aria-modal="true" aria-labelledby="finishTitle" tabindex="-1">
   <div class="card">
     <div class="bigplace" id="finishPlace">1st</div>
     <h2 id="finishTitle">You win</h2>
@@ -388,7 +425,7 @@
 
 <div id="rotateOverlay" role="dialog" aria-modal="true" aria-labelledby="rotateHeading" aria-hidden="true">
   <div class="rotate-card">
-    <img src="assets/branding/logo-horizontal.svg" alt="APEXLANE" class="rotate-logo">
+    <img src="assets/branding/logo-horizontal.svg?rev=d550b9e8c1a7876b73674b6abfbefc02" alt="APEXLANE" class="rotate-logo">
     <svg class="rotate-phone" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <rect x="20" y="10" width="24" height="44" rx="4"/>
       <line x1="29" y1="48" x2="35" y2="48"/>
@@ -403,10 +440,10 @@
 <div id="errbox" role="alert" style="display:none"></div>
 <div id="fullscreenStatus" role="status" hidden></div>
 
-<script src="libs/three.bundle.js"></script>
-<script async src="libs/peerjs.min.js"></script>
-<script src="js/error-handler.js"></script>
-<script src="js/game.bundle.js"></script>
-<script id="cinematic-menu-navigation" src="js/ui/menu-navigation.js"></script>
+<script src="libs/three.bundle.js?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-n/PXoJXf1GASu7AcSFifoBWOJk0WxamuJigZ3viY3xs="></script>
+<script async src="libs/peerjs.min.js?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-rV2IcNHjiZFPnLqNNb4xPEMnxp7goiHkgum/diETb+U="></script>
+<script src="js/error-handler.js?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-4ZH6hvtbiwrMfnwbIdHkbpIf4SGCC9lt+B+hQ/3zV80="></script>
+<script src="js/game.bundle.js?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-ZcxhKFmEeaXlyq7gd3ieQr77spieuEUnGyRRFQI2Huw="></script>
+<script id="cinematic-menu-navigation" src="js/ui/menu-navigation.js?rev=d550b9e8c1a7876b73674b6abfbefc02" integrity="sha256-4HuQ6m5J+NdcWKgwBqgUoymAhF/KFq8o7oQM1PpIkGQ="></script>
 </body>
 </html>

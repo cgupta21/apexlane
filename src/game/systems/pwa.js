@@ -9,6 +9,9 @@ var pwaState={
   netFailed:false,
   registration:null,
   deferredPrompt:null,
+  updateRequested:false,
+  retryTimer:0,
+  reloadPending:false,
   reloading:false
 };
 
@@ -54,19 +57,56 @@ function refreshInstallUI(){
   if(note) note.hidden=true;
 }
 
+function pwaRaceProtected(){
+  if(typeof profileSaveIssue!=='undefined'&&profileSaveIssue) return true;
+  if(typeof onlineRace!=='undefined'&&onlineRace) return true;
+  if((typeof conn!=='undefined'&&conn)||(typeof peer!=='undefined'&&peer&&isHost)) return true;
+  return state==='intro'||state==='countdown'||state==='racing'||state==='paused'||
+    (state==='finished'&&(finishCamT>0||!$('finishSheet').classList.contains('open')));
+}
+
+function pwaReloading(){
+  return pwaState.reloading;
+}
+
 function showUpdateBannerIfSafe(){
   var el=typeof $==='function'?$('updateToast'):null;
   if(!el) return;
-  var activeRace=typeof state!=='undefined'&&(state==='racing'||state==='countdown'||state==='intro'||(mode==='online'&&state!=='menu'));
-  el.hidden=!(pwaState.updateAvailable&&!activeRace);
+  var protectedRace=pwaRaceProtected();
+  el.hidden=!(pwaState.updateAvailable&&!protectedRace);
+  var status=$('pwaUpdateStatus'), button=$('btnApplyUpdate');
+  if(status) status.textContent=pwaState.updateRequested?'Update queued until all tabs are ready':'New version ready';
+  if(button) button.disabled=pwaState.updateRequested;
+  if(pwaState.reloadPending&&!pwaState.reloading&&!protectedRace){
+    pwaState.reloading=true;
+    location.reload();
+  }
+}
+
+function sendPwaUpdateRequest(){
+  var waiting=pwaState.registration&&pwaState.registration.waiting;
+  if(!pwaState.updateRequested) return;
+  if(!waiting){
+    pwaState.updateRequested=false;
+    pwaState.updateAvailable=false;
+    showUpdateBannerIfSafe();
+    return;
+  }
+  try{ waiting.postMessage({type:'APEX_APPLY_UPDATE'}); }catch(e){ /* A replaced worker may have become redundant. */ }
+  if(!pwaState.retryTimer){
+    pwaState.retryTimer=setTimeout(function(){
+      pwaState.retryTimer=0;
+      sendPwaUpdateRequest();
+    },1200);
+  }
 }
 
 function applySafePwaUpdate(){
-  if(!pwaState.registration||!pwaState.registration.waiting) return false;
-  try{
-    pwaState.registration.waiting.postMessage({type:'SKIP_WAITING'});
-    return true;
-  }catch(e){ return false; }
+  if(pwaRaceProtected()||!pwaState.registration||!pwaState.registration.waiting) return false;
+  pwaState.updateRequested=true;
+  sendPwaUpdateRequest();
+  showUpdateBannerIfSafe();
+  return true;
 }
 
 function triggerInstallApp(){
@@ -119,33 +159,55 @@ function initPwa(){
   try{
     var isLocal=/^(localhost|127\.0\.0\.1)$/i.test(location.hostname||'');
     if(!window.isSecureContext&&!isLocal) return;
-    var hadController=!!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange',function(){
-      if(!hadController||pwaState.reloading) return;
-      if(typeof state!=='undefined'&&(state==='racing'||state==='countdown'||state==='intro')) return;
-      pwaState.reloading=true;
-      location.reload();
+    var service=navigator.serviceWorker, controller=service.controller;
+    var revision=document.querySelector('meta[name="apexlane-release"]').content;
+    function announceRelease(){
+      if(service.controller) service.controller.postMessage({type:'APEX_RELEASE_READY',revision:revision});
+    }
+    service.addEventListener('message',function(event){
+      if(event.data&&event.data.type==='APEX_RELEASE_PROBE'&&event.ports[0]){
+        event.ports[0].postMessage({revision:revision,safe:!pwaRaceProtected()});
+      }else if(event.data&&event.data.type==='APEX_UPDATE_REQUESTED'&&pwaState.registration?.waiting===event.source){
+        if(!pwaState.updateRequested){
+          pwaState.updateRequested=true;
+          sendPwaUpdateRequest();
+          showUpdateBannerIfSafe();
+        }
+      }
     });
-    navigator.serviceWorker.register('./sw.js',{scope:'./'}).then(function(reg){
+    service.addEventListener('controllerchange',function(){
+      var next=service.controller;
+      if(!next||next===controller) return;
+      if(controller) pwaState.reloadPending=true;
+      controller=next;
+      pwaState.updateRequested=false;
+      pwaState.updateAvailable=false;
+      clearTimeout(pwaState.retryTimer); pwaState.retryTimer=0;
+      showUpdateBannerIfSafe();
+      if(!pwaState.reloading) announceRelease();
+    });
+    var registration=window.apexReleaseRegistration||service.register('./sw.js',{scope:'./',updateViaCache:'none'});
+    registration.then(function(reg){
+      if(!reg) return;
       pwaState.registration=reg;
       if(reg.active) pwaState.offlineReady=true;
-      if(reg.waiting&&navigator.serviceWorker.controller){
-        pwaState.updateAvailable=true;
+      function refreshWaitingWorker(){
+        pwaState.updateAvailable=!!(reg.waiting&&service.controller);
+        if(!pwaState.updateAvailable) pwaState.updateRequested=false;
         showUpdateBannerIfSafe();
       }
+      refreshWaitingWorker();
       reg.addEventListener('updatefound',function(){
         var nw=reg.installing;
         if(!nw) return;
         nw.addEventListener('statechange',function(){
-          if(nw.state==='installed'){
-            if(navigator.serviceWorker.controller){
-              pwaState.updateAvailable=true;
-              showUpdateBannerIfSafe();
-            }else{
-              pwaState.offlineReady=true;
-            }
-          }
+          if(nw.state==='activated') pwaState.offlineReady=true;
+          if(nw.state==='installed'||nw.state==='redundant') refreshWaitingWorker();
         });
+      });
+      announceRelease();
+      document.addEventListener('visibilitychange',function(){
+        if(!document.hidden){ refreshWaitingWorker(); announceRelease(); }
       });
     }).catch(function(){});
   }catch(e){}

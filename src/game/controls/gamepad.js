@@ -259,6 +259,7 @@ function updateGamepad(now){
   }
 
   var inMenu=(typeof state!=='undefined'&&(state==='menu'||state==='intro'||state==='paused'||state==='finished'))||
+    (typeof $==='function'&&$('pauseSheet')&&$('pauseSheet').classList.contains('open'))||
     (typeof $==='function'&&$('onlineSheet')&&$('onlineSheet').classList.contains('open'));
 
   if(inMenu){
@@ -287,14 +288,17 @@ function updateGamepad(now){
     }
     if(rising(1)){
       if($('pauseSheet')&&$('pauseSheet').classList.contains('open')&&typeof togglePause==='function'){ togglePause(); }
-      else if($('onlineSheet')&&$('onlineSheet').classList.contains('open')&&$('btnOnlineClose')){ $('btnOnlineClose').click(); }
+      else if($('onlineSheet')&&$('onlineSheet').classList.contains('open')&&$('btnOnlineClose')){
+        if(window.ApexDialogs) window.ApexDialogs.dismiss($('onlineSheet'));
+        else $('btnOnlineClose').click();
+      }
       else if(state==='menu'){
         var backBtn=document.querySelector('#menu .cinema-back');
         if(backBtn&&$('menu').dataset.view!=='home') backBtn.click();
       }
     }
     if(rising(gamepadSettings.bindings.pause)){
-      if(state==='paused'&&typeof togglePause==='function') togglePause();
+      if($('pauseSheet')&&$('pauseSheet').classList.contains('open')&&typeof togglePause==='function') togglePause();
       else if(state==='intro'&&typeof skipIntro==='function') skipIntro();
     }
   }else if(typeof drivingInputAllowed==='function'&&drivingInputAllowed()){

@@ -96,7 +96,7 @@
     if(overlay) overlay.setAttribute('aria-hidden',String(!portrait));
     ['menu','hud','touch','onlineSheet','pauseSheet','finishSheet'].forEach(function(id){
       var el=byId(id);
-      if(el) el.toggleAttribute('inert',portrait);
+      if(el) el.toggleAttribute('inert',portrait||el.hasAttribute('data-dialog-background'));
     });
     if(mobile){
       /* During pinch zoom the layout stays at its original size. Browser

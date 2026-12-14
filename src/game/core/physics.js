@@ -142,25 +142,12 @@ function updatePlayer(dt){
       if(P.railCd>0) P.railCd-=dt;
       if(P.speed>18){
         P.speed-=26*dt; P.shake=Math.max(P.shake,0.22);
-        P.driftBank=0; P.driftHoldT=0; P.driftCombo=1;
+        cancelDriftBank();
         applyVehicleDamage(P,hitSide>0?'right':'left',Math.abs(P.speed*Math.sin(P.heading))+3.5);
         if(typeof updateCarDamageVisuals==='function'&&typeof playerCar!=='undefined') updateCarDamageVisuals(playerCar,P.dmg);
         if(typeof spawnSparks==='function') spawnSparks(P.x+hitSide*(spec.w*0.5),0.45+P.y,0);
         if(P.railCd<=0){ thud(0.7); if(typeof scrapeSfx==='function') scrapeSfx(); if(typeof profileRecordCollision==='function') profileRecordCollision(); if(typeof playGamepadHaptic==='function') playGamepadHaptic('scrape',0.65); toast('Guardrail!',0.8); P.combo=1; P.railCd=1.1; }
       }
-    }
-  }
-  if(mode==='drift'){
-    var dAng=Math.abs(P.heading+P.slip);
-    P.driftAngleDeg=Math.round(dAng*180/Math.PI);
-    var validDrift=!P.airborne&&P.speed>18&&dAng>0.14&&Math.abs(P.angVel)<2.5&&Math.abs(P.x)<maxPlayerX-0.08;
-    if(validDrift){
-      P.driftBank+=P.speed*dAng*dt*12;
-      P.driftHoldT+=dt;
-      P.driftCombo=Math.min(5,1+Math.floor(P.driftHoldT/1.4));
-    }else if(P.driftBank>0){
-      P.driftScore+=Math.round(P.driftBank*P.driftCombo);
-      P.driftBank=0; P.driftHoldT=0; P.driftCombo=1;
     }
   }
   var prevDist=P.dist;
@@ -191,6 +178,31 @@ function updatePlayer(dt){
   }
   $('wrongway').style.display=offRoad&&roadType!=='snake'&&!P.airborne&&P.speed>8?'block':'none';
   if(P.comboTimer>0){ P.comboTimer-=dt; if(P.comboTimer<=0) P.combo=1; }
+}
+function cancelDriftBank(){
+  P.driftBank=0; P.driftHoldT=0; P.driftCombo=1; P.driftEligible=false;
+}
+function stepDriftScore(dt){
+  if(mode!=='drift') return;
+  /* The body and the direction of travel use different portions of P.slip.
+     Road-relative heading is not tyre slip. */
+  var slip=Math.abs(P.slip*(1-0.45));
+  P.driftAngleDeg=Math.round(slip*180/Math.PI);
+  if(P.airborne||P.impactTimer>0||Math.abs(P.angVel)>=2.5||Math.abs(P.heading)>0.85){
+    cancelDriftBank();
+    return;
+  }
+  var spec=CARS[selCar];
+  var limit=Math.max(0.5,RAIL_INNER-vehicleHalfExtentX(spec.w,spec.l,P.heading+P.slip));
+  P.driftEligible=P.drifting&&P.speed>18&&slip>=0.075&&Math.abs(P.x)<limit-0.08;
+  if(P.driftEligible){
+    P.driftBank+=P.speed*slip*dt*12;
+    P.driftHoldT+=dt;
+    P.driftCombo=Math.min(5,1+Math.floor(P.driftHoldT/1.4));
+  }else if(P.driftBank>0){
+    P.driftScore+=Math.round(P.driftBank*P.driftCombo);
+    cancelDriftBank();
+  }
 }
 function botChooseLane(b,diff){
   /* Score every lane like a trained driver: clearance, slipstream,
@@ -469,11 +481,11 @@ function updateTraffic(dt){
 }
 function updatePickups(dt){
   pickups.forEach(function(p,idx){
-    if(!p.taken&&Math.abs(p.dist-P.dist)<3.2&&Math.abs(p.x-P.x)<1.7&&P.y<2.3&&P.speed>6){
+    if(mode==='online'){
+      updateOnlinePickup(p);
+    }else if(!p.taken&&canCollectPickup(p,P)){
       p.taken=true;
-      P.nitro=Math.min(1,P.nitro+0.42); P.score+=120; P.heat=Math.max(0,P.heat-0.35);
-      toast('+NITRO CANISTER',1.1); blip(1320,0.16,'triangle',0.12); whoosh(false);
-      if(mode==='online'&&!isHost&&typeof sendOnlinePickup==='function') sendOnlinePickup(idx);
+      rewardPickup();
     }
     if(mode!=='online'&&p.dist<P.dist-30){
       var maxD=P.dist+900;
@@ -485,10 +497,17 @@ function updatePickups(dt){
     var ppt=trackPoint(p.dist,p.x);
     p.mesh.position.set(ppt.x,Math.sin(p.spin*1.4)*0.14,ppt.z);
     p.mesh.rotation.y=p.spin-ppt.phi;
-    p.mesh.visible=!p.taken&&Math.abs(p.dist-P.dist)<430;
+    p.mesh.visible=!p.taken&&!p.pending&&Math.abs(p.dist-P.dist)<430;
     var s=1+Math.sin(p.spin*2)*0.07;
     p.mesh.scale.set(s,s,s);
   });
+}
+function canCollectPickup(p,car){
+  return Math.abs(p.dist-car.dist)<3.2&&Math.abs(p.x-car.x)<1.7&&car.y<2.3&&car.speed>6;
+}
+function rewardPickup(){
+  P.nitro=Math.min(1,P.nitro+0.42); P.score+=120; P.heat=Math.max(0,P.heat-0.35);
+  toast('+NITRO CANISTER',1.1); blip(1320,0.16,'triangle',0.12); whoosh(false);
 }
 function setFlames(mesh,on,hot){
   var cones=mesh.userData.flameCones; if(!cones) return;
@@ -526,12 +545,15 @@ function spinWheels(mesh,speed,steerAngle){
 var CAR_LEN=4.65,CAR_WID=1.95;
 function checkCollisions(){
   if(P.contactCd>0) P.contactCd-=1/120;
+  if(mode==='online'){
+    stepOnlineContacts();
+    return;
+  }
   var pSpec=CARS[selCar];
   var invM1=1/(pSpec.mass||1400);
   var pVx=P.speed*Math.sin(P.heading+P.slip*0.45);
   var maxPX=Math.max(0.5,RAIL_INNER-vehicleHalfExtentX(pSpec.w,pSpec.l,P.heading+P.slip));
   var all=bots.concat(traffic);
-  if(mode==='online'&&remote.mesh&&remoteRaceLive(performance.now())) all=all.concat([remote]);
   all.forEach(function(a){
     if(a.eliminated) return;
     if(Math.abs((a.y||0)-P.y)>1.15) return; /* one of you is flying over the other */
@@ -540,21 +562,17 @@ function checkCollisions(){
     var dz=a.dist-P.dist, dx=a.x-P.x;
     var penZ=lenSum-Math.abs(dz), penX=widSum-Math.abs(dx);
     if(penZ<=0||penX<=0) return;
-    var isRemote=(a===remote);
-    var isGuestBot=(mode==='online'&&!isHost&&!!a.pers);
-    var movable=!!a.pers&&!isGuestBot;
+    var movable=!!a.pers;
     var m2=(aSpec.mass||1500)*(a.pers?1:1.15);
-    var invM2=isRemote?0:(isGuestBot?0:1/m2);
+    var invM2=1/m2;
     var invMSum=invM1+invM2;
-    var pShare=isGuestBot?0.5:invM1/invMSum;
+    var pShare=invM1/invMSum;
     var e=0.28;
     var closing=Math.abs(P.speed-a.speed);
     if(penX<penZ&&Math.abs(dz)<lenSum*0.5){
       var nx=Math.sign(dx)||1;
       P.x=clamp(P.x-nx*(penX+0.04)*pShare,-maxPX,maxPX);
-      if(!isRemote){
-        a.x=clamp(a.x+nx*(penX+0.04)*(1-pShare),-ROAD_HALF+0.9,ROAD_HALF-0.9);
-      }
+      a.x=clamp(a.x+nx*(penX+0.04)*(1-pShare),-ROAD_HALF+0.9,ROAD_HALF-0.9);
       var aVx=a.vx||0;
       var vRelX=(aVx-pVx)*nx;
       if(vRelX<0){
@@ -568,17 +586,15 @@ function checkCollisions(){
         var sevX=Math.abs(dv1x);
         applyVehicleDamage(P,nx>0?'right':'left',sevX);
         if(typeof updateCarDamageVisuals==='function'&&typeof playerCar!=='undefined') updateCarDamageVisuals(playerCar,P.dmg);
-        if(!isRemote){
-          applyVehicleDamage(a,nx>0?'left':'right',Math.abs(jx*invM2));
-          if(typeof updateCarDamageVisuals==='function') updateCarDamageVisuals(a.mesh,a.dmg);
-        }
+        applyVehicleDamage(a,nx>0?'left':'right',Math.abs(jx*invM2));
+        if(typeof updateCarDamageVisuals==='function') updateCarDamageVisuals(a.mesh,a.dmg);
         if(sevX>3.5){ P.impactTimer=Math.min(1.4,Math.max(P.impactTimer,sevX*0.07)); if(typeof spawnSparks==='function') spawnSparks((P.x+a.x)*0.5,0.5+P.y,0); }
         if(sevX>8.0&&penX>0.25&&!P.airborne){
           P.vy=Math.max(P.vy,clamp((sevX-7.5)*0.35,1.2,4.5));
           P.airborne=true;
           P.rollVel=clamp(P.rollVel-nx*clamp(sevX*0.18,0.8,4.0),-5,5);
         }
-        if(!isRemote&&!isGuestBot){
+        {
           var dv2x=Math.abs(jx*invM2);
           var I2x=m2*(aSpec.w*aSpec.w+aSpec.l*aSpec.l)/12;
           a.vx=aVx+jx*invM2*nx;
@@ -595,8 +611,6 @@ function checkCollisions(){
           }else if(a.cruise!==undefined){
             a.targetX=a.x;
           }
-        }else if(isGuestBot&&typeof sendBotHit==='function'){
-          sendBotHit(a.id,0,clamp(jx/(m2||1400)*nx,-22,22),clamp(-(rz*jx*nx)/(m2*3),-4,4));
         }
       }
       P.steer*=0.65;
@@ -609,7 +623,7 @@ function checkCollisions(){
         a.dist=P.dist-lenSum-0.04;
         a.boosting=false; a.boostCd=Math.max(a.boostCd,1.6);
         a.targetX=clamp(a.x+(a.x>=P.x?2.6:-2.6),-5.4,5.4);
-      }else if(!isRemote){
+      }else{
         P.dist=a.dist+lenSum+0.04;
       }
       if(vRelZ<0){
@@ -622,10 +636,8 @@ function checkCollisions(){
         P.kbX=clamp(P.kbX-Math.sign(dx||1)*dv1z*0.15,-22,22);
         applyVehicleDamage(P,nz>0?'front':'rear',dv1z);
         if(typeof updateCarDamageVisuals==='function'&&typeof playerCar!=='undefined') updateCarDamageVisuals(playerCar,P.dmg);
-        if(!isRemote){
-          applyVehicleDamage(a,nz>0?'rear':'front',Math.abs(jz*invM2));
-          if(typeof updateCarDamageVisuals==='function') updateCarDamageVisuals(a.mesh,a.dmg);
-        }
+        applyVehicleDamage(a,nz>0?'rear':'front',Math.abs(jz*invM2));
+        if(typeof updateCarDamageVisuals==='function') updateCarDamageVisuals(a.mesh,a.dmg);
         if(dv1z>3.5){ P.impactTimer=Math.min(1.4,Math.max(P.impactTimer,dv1z*0.06)); if(typeof spawnSparks==='function') spawnSparks((P.x+a.x)*0.5,0.5+P.y,-nz*1.8); }
         if(dv1z>9.0&&Math.abs(dx)<widSum*0.75&&!P.airborne){
           P.vy=Math.max(P.vy,clamp((dv1z-8.5)*0.32,1.2,4.8));
@@ -633,7 +645,7 @@ function checkCollisions(){
           P.pitch=clamp(P.pitch+nz*0.18,-0.35,0.35);
           P.rollVel=clamp(P.rollVel-(dx>=0?1:-1)*clamp(dv1z*0.14,0.6,3.5),-5,5);
         }
-        if(!isRemote&&!isGuestBot){
+        {
           var dv2z=Math.abs(jz*invM2);
           var I2z=m2*(aSpec.w*aSpec.w+aSpec.l*aSpec.l)/12;
           var maxTop=(aSpec.top||70)*1.3;
@@ -647,17 +659,16 @@ function checkCollisions(){
             a.pitch=clamp((a.pitch||0)-nz*0.18,-0.35,0.35);
             a.rollVel=clamp((a.rollVel||0)+(dx>=0?1:-1)*clamp(dv2z*0.14,0.6,3.5),-5,5);
           }
-        }else if(isGuestBot&&typeof sendBotHit==='function'){
-          sendBotHit(a.id,clamp(jz/(m2||1400)*nz,-45,45),clamp(Math.sign(dx||1)*Math.abs(jz/(m2||1400))*0.15,-22,22),clamp((rx*jz*nz)/(m2*3),-4,4));
         }
       }
       if(!movable&&dz>=0) P.boosting=false;
     }
+    if(closing>3.5&&mode==='drift') cancelDriftBank();
     if(closing>3.5&&P.contactCd<=0){
       thud(clamp(closing/22,0.4,1.4)); P.shake=Math.min(0.7,0.25+closing*0.03);
       if(typeof profileRecordCollision==='function') profileRecordCollision();
       if(typeof playGamepadHaptic==='function') playGamepadHaptic('collision',clamp(closing/20,0.35,1));
-      P.driftBank=0; P.driftHoldT=0; P.driftCombo=1;
+      cancelDriftBank();
       toast('Contact!',0.9); P.combo=1; P.contactCd=0.7;
       P.heat=Math.min(1,P.heat+0.2);
       P.nitro=Math.max(0,P.nitro-0.06);

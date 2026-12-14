@@ -20,6 +20,7 @@ function triggerNitro(){
   if(typeof playGamepadHaptic==='function') playGamepadHaptic('nitro',0.65);
 }
 document.addEventListener('keydown',function(e){
+  if(window.ApexDialogs&&window.ApexDialogs.current()) return;
   if(e.target&&e.target.tagName==='INPUT') return;
   if(window.ApexMobile&&window.ApexMobile.isPortrait()) return;
   initAudio();

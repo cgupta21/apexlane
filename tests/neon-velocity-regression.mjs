@@ -9,6 +9,7 @@ const physics = fs.readFileSync('src/game/core/physics.js', 'utf8');
 const ramps = fs.readFileSync('src/game/world/ramps.js', 'utf8');
 const actors = fs.readFileSync('src/game/vehicles/actors.js', 'utf8');
 const online = fs.readFileSync('src/game/multiplayer/online.js', 'utf8');
+const interactions = fs.readFileSync('src/game/multiplayer/interactions.js', 'utf8');
 
 const stubEl = () => ({
   style: {}, textContent: '', innerHTML: '', value: '',
@@ -45,7 +46,7 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(
-  [helpers, catalogue, state, physics, ramps, actors, online].join('\n'),
+  [helpers, catalogue, state, physics, ramps, actors, online, interactions].join('\n'),
   sandbox
 );
 

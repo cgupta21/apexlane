@@ -52,7 +52,7 @@ function stepDamageCooldowns(actor,dt){
 }
 var P={dist:0,x:0,y:0,vy:0,airborne:false,airTime:0,airStart:0,pitch:0,roll:0,rollVel:0,suspY:0,suspVy:0,onRamp:null,speed:0,steer:0,steerAngle:0,heading:0,slip:0,angVel:0,kbX:0,impactTimer:0,nitro:0.7,score:0,combo:1,comboTimer:0,shake:0,finished:false,finishTime:0,
   boosting:false,nitroActive:false,wasBoosting:false,boostTime:0,heat:0,overheated:false,perfectT:0,draft:false,drifting:false,driftTurn:false,curv:0,lastPos:0,contactCd:0,railCd:0,
-  driftScore:0,driftBank:0,driftCombo:1,driftHoldT:0,driftAngleDeg:0,eliminated:false,newRecord:false,dmg:makeDamageState()};
+  driftScore:0,driftBank:0,driftCombo:1,driftHoldT:0,driftAngleDeg:0,driftEligible:false,eliminated:false,newRecord:false,dmg:makeDamageState()};
 var eventCd=0,elimTimer=30,elimLastMsg='';
 var raceTime=0,countdownT=0,camMode=0,menuAngle=0.6,toastTimer=0;
 function activeRaceDist(){
@@ -63,6 +63,7 @@ function recordKey(m){
   return (m==='timetrial'?'tt':'dc')+':'+trackId+':'+roadType+':'+CARS[selCar].id+':'+activeRaceDist()+':'+nitroMode;
 }
 function loadRecords(){
+  if(typeof profile!=='undefined') return profile.records;
   try{
     var r=JSON.parse(localStorage.getItem(RECORDS_STORAGE_KEY));
     return (r&&typeof r==='object'&&!Array.isArray(r))?r:{};
@@ -73,6 +74,10 @@ function getRecord(m){
   return Number.isFinite(val)?val:null;
 }
 function saveRecord(m,val){
+  if(typeof profile!=='undefined'){
+    profile.records[recordKey(m)]=val;
+    return saveProfileNow();
+  }
   try{
     var r=loadRecords();
     r[recordKey(m)]=val;
@@ -92,6 +97,7 @@ function fmtTime(s){
 function ordinal(n){ return n+(n===1?'st':n===2?'nd':n===3?'rd':'th'); }
 
 function resetRace(newMode,shared){
+  if(typeof pwaReloading==='function'&&pwaReloading()) return;
   if(newMode==='online'&&!shared) return;
   if(typeof clearAllInputs==='function') clearAllInputs(true);
   mode=newMode;
@@ -105,7 +111,7 @@ function resetRace(newMode,shared){
   P.score=0; P.combo=1; P.comboTimer=0; P.shake=0;
   P.boosting=false; P.nitroActive=false; P.wasBoosting=false; P.boostTime=0; P.heat=0; P.overheated=false;
   P.perfectT=0; P.draft=false; P.drifting=false; P.driftTurn=false; P.curv=0; P.lastPos=0; P.railCd=0; P.contactCd=0; P.airStart=0; P.stage2=false; eventCd=0;
-  P.driftScore=0; P.driftBank=0; P.driftCombo=1; P.driftHoldT=0; P.driftAngleDeg=0; P.eliminated=false; P.newRecord=false; P.dmg=makeDamageState();
+  P.driftScore=0; P.driftBank=0; P.driftCombo=1; P.driftHoldT=0; P.driftAngleDeg=0; P.driftEligible=false; P.eliminated=false; P.newRecord=false; P.dmg=makeDamageState();
   if(typeof updateCarDamageVisuals==='function'&&playerCar) updateCarDamageVisuals(playerCar,P.dmg);
   P.finished=false; P.finishTime=0; raceTime=0; elimTimer=gm.elimInterval||30; elimLastMsg='';
   acc=0; frame._lastN=null;
@@ -277,10 +283,20 @@ function playerPosition(){
   for(var k=0;k<rows.length;k++) if(rows[k].me) return k+1;
   return 1;
 }
-function finishRace(){
+function stopRaceDriving(){
   if(typeof stopGamepadHaptics==='function') stopGamepadHaptics();
   if(typeof clearAllInputs==='function') clearAllInputs();
   P.nitroActive=false; P.boosting=false;
+  $('pauseSheet').classList.remove('open');
+  $('touch').classList.remove('on');
+  if(engineGain) engineGain.gain.value=0;
+}
+function finishRace(){
+  if(mode==='online'){
+    reachOnlineFinish(performance.now());
+    return;
+  }
+  stopRaceDriving();
   if(mode==='drift'&&P.driftBank>0){
     P.driftScore+=Math.round(P.driftBank*P.driftCombo);
     P.driftBank=0; P.driftCombo=1;
@@ -314,18 +330,13 @@ function finishRace(){
       : '3 km '+(roadType==='snake'?'winding-road':'straight')+' sprint vs '+DIFFS[difficulty].label+' bots · Your time '+fmtTime(P.finishTime||raceTime)+' · Score '+Math.floor(P.score).toLocaleString()+(pos>1?' · '+rows[0].name+' took it this time.':'');
   }
   var html='';
-  if(mode==='bots'||mode==='online'||mode==='elimination'){
+  if(mode==='bots'||mode==='elimination'){
     rows.forEach(function(r,idx){
       html+='<tr'+(r.me?' class="me"':'')+'><td>'+(idx+1)+'</td><td>'+escapeHtml(r.name)+'</td><td>'+(r.eliminated?'OUT':(r.finished?fmtTime(r.time):Math.round(r.dist)+' m'))+'</td></tr>';
     });
   }
   $('resultsTable').innerHTML=html;
-  $('pauseSheet').classList.remove('open');
-  $('touch').classList.remove('on');
-  if(engineGain) engineGain.gain.value=0;
-  blip(pos===1?880:520,0.35,'triangle',0.16);
-  if(pos===1) setTimeout(function(){ blip(1174,0.4,'triangle',0.14); },180);
-  if(typeof playGamepadHaptic==='function') playGamepadHaptic('finish',0.7);
+  setFinishActions(true);
   if(typeof recordRaceFinish==='function'){
     recordRaceFinish({
       mode:mode,pos:pos,total:rows.length,eliminated:P.eliminated,
@@ -334,14 +345,26 @@ function finishRace(){
       newRecord:P.newRecord,improvedTT:improvedTT
     });
   }
+  presentFinish(pos);
+}
+function setFinishActions(available){
+  $('btnAgain').disabled=!available;
+  $('btnChangeSetup').disabled=!available;
+}
+function presentFinish(pos){
+  blip(pos===1?880:520,0.35,'triangle',0.16);
+  if(pos===1) setTimeout(function(){ blip(1174,0.4,'triangle',0.14); },180);
+  if(typeof playGamepadHaptic==='function') playGamepadHaptic('finish',0.7);
   var effCin=effectiveCinematicMode();
   if(mode!=='single'&&effCin!=='off'){
+    $('finishSheet').classList.remove('open');
     finishCamDur=(effCin==='short')?0.95:1.9;
     finishCamT=finishCamDur;
     if($('fbPlace')) $('fbPlace').textContent=$('finishPlace').textContent;
     if($('fbTitle')) $('fbTitle').textContent=$('finishTitle').textContent;
     if($('fbSub')) $('fbSub').textContent=(currentTrack().name)+(P.newRecord?' · New Record!':'');
     if($('finishBanner')) $('finishBanner').hidden=false;
+    if(typeof showUpdateBannerIfSafe==='function') showUpdateBannerIfSafe();
   }else{
     openFinishSheet();
   }

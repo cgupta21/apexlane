@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import http from 'node:http';
-import path from 'node:path';
 import vm from 'node:vm';
-import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { assertCurrentRelease, browserRunner, chromiumOptions, installedPage, manifestOf, observedRelease, releaseFixture, watchInstall } from './helpers/release-fixture.mjs';
+
+if (process.argv.includes('--final-integration')) {
+  const { runFinalPwaIntegration } = await import('./helpers/pwa-final-integration.mjs');
+  await runFinalPwaIntegration();
+  process.exit(0);
+}
 
 // 1. Manifest validity & icon availability
 const manifest = JSON.parse(fs.readFileSync('manifest.webmanifest', 'utf8'));
@@ -25,138 +30,312 @@ assert.ok(manifest.icons.some(i => i.sizes === '512x512' && i.purpose === 'any')
 assert.ok(manifest.icons.some(i => i.sizes === '192x192' && i.purpose === 'maskable'));
 assert.ok(manifest.icons.some(i => i.sizes === '512x512' && i.purpose === 'maskable'));
 
-// 2. Service worker asset audit & total offline cache size
-const swCode = fs.readFileSync('sw.js', 'utf8');
-const swSandbox = {
-  self: {
-    location: { origin: 'https://cgupta21.github.io' },
-    registration: { scope: 'https://cgupta21.github.io/apexlane/', active: null },
-    addEventListener(type, fn) { this['on_' + type] = fn; },
-    skipWaiting: async () => { swSandbox.skipped = true; },
-    clients: { claim: async () => { swSandbox.claimed = true; } }
-  },
-  caches: null, fetch: null, Request: function (u) { this.url = u; }, URL, Promise
-};
-vm.createContext(swSandbox);
-vm.runInContext(swCode, swSandbox);
-
+// Verify the build's entire manifest against the bytes it will serve.
+const scope = 'https://cgupta21.github.io/apexlane/';
+const release = manifestOf(process.cwd());
+assert.match(release.revision, /^[a-f0-9]{32}$/);
 let totalCacheBytes = 0;
-for (const rel of swSandbox.ESSENTIAL_ASSETS) {
-  assert.ok(!/^(?:\.\/)?(src|tests|scripts|\.git)\//.test(rel), `dev asset leaked into cache: ${rel}`);
-  const disk = rel === './' ? 'index.html' : rel.replace(/^\.\//, '');
-  assert.ok(fs.existsSync(disk), `essential asset missing on disk: ${disk}`);
-  if (rel !== './') totalCacheBytes += fs.statSync(disk).size;
+for (const [file, integrity] of Object.entries(release.files)) {
+  assert.ok(!/^(src|tests|scripts|\.git)\//.test(file), 'development file leaked into the release');
+  const bytes = fs.readFileSync(file);
+  totalCacheBytes += bytes.length;
+  assert.equal(integrity, 'sha256-' + createHash('sha256').update(bytes).digest('base64'), file);
 }
-console.log(`PWA essential offline cache size: ${(totalCacheBytes / (1024 * 1024)).toFixed(2)} MB (${swSandbox.ESSENTIAL_ASSETS.length} entries)`);
+assert.match(fs.readFileSync('index.html', 'utf8'), new RegExp('apexlane-release" content="' + release.revision));
+console.log('PWA verified ' + Object.keys(release.files).length + ' assets (' + totalCacheBytes + ' bytes)');
 
-// 3. Service worker failed install, cache cleanup & SKIP_WAITING update
-const cacheStore = new Map([['apexlane-pwa-v0', new Map()], ['unrelated-cache', new Map()]]);
-swSandbox.caches = {
-  open: async name => {
-    if (!cacheStore.has(name)) cacheStore.set(name, new Map());
-    const m = cacheStore.get(name);
-    return { put: async (k, v) => m.set(k, v) };
+const noticePath = 'THIRD-PARTY-NOTICES.md';
+assert.ok(Object.hasOwn(release.files, noticePath));
+const notices = fs.readFileSync(noticePath, 'utf8');
+const noticeFiles = [...notices.matchAll(/\]\((licenses\/[\w-]+\.txt)\)/g)].map(match=>match[1]).sort();
+assert.deepEqual(noticeFiles,[
+  'archivo','earcut','eventemitter3','peerjs-js-binarypack','peerjs','sdp','three','webrtc-adapter',
+].map(name=>'licenses/'+name+'.txt').sort());
+for (const path of noticeFiles) {
+  assert.ok(Object.hasOwn(release.files, path), path);
+  const license = fs.readFileSync(path, 'utf8');
+  assert.match(license, /copyright/i, path);
+  assert.match(license, /disclaim|without warranty/i, path);
+}
+const sha = bytes=>createHash('sha256').update(bytes).digest('hex');
+for (const path of ['libs/three.bundle.js','libs/peerjs.min.js','css/fonts.css']) {
+  assert.ok(notices.includes('`'+path+'` | `'+sha(fs.readFileSync(path))+'`'), path);
+}
+const embeddedFonts = [...fs.readFileSync('css/fonts.css','utf8').matchAll(/base64,([\w+/=]+)\)/g)];
+assert.equal(embeddedFonts.length,1);
+const archivo = Buffer.from(embeddedFonts[0][1],'base64');
+assert.equal(archivo.toString('ascii',0,4),'wOF2');
+assert.ok(notices.includes('Decoded Archivo WOFF2 in `css/fonts.css` | `'+sha(archivo)+'`'));
+console.log('Third-party inventory verified eight license texts and four artifact hashes');
+
+const oldCache = 'apexlane-release:' + scope + ':' + '0'.repeat(32);
+const ownCache = 'apexlane-release:' + scope + ':' + release.revision;
+const foreignCache = 'apexlane-release:https://cgupta21.github.io/other/:' + '0'.repeat(32);
+const oldEntries = new Map([['sentinel', true]]);
+const cacheStore = new Map([[oldCache, oldEntries], [foreignCache, new Map()], ['unrelated-cache', new Map()]]);
+const listeners = new Map();
+let clients = [], skipCount = 0, claimed = false;
+const worker = vm.createContext({
+  self: {
+    location: { origin: new URL(scope).origin },
+    registration: { scope, active: null },
+    addEventListener: (name, fn) => listeners.set(name, fn),
+    skipWaiting: async () => { skipCount++; },
+    clients: { claim: async () => { claimed = true; }, matchAll: async () => clients },
   },
-  keys: async () => Array.from(cacheStore.keys()),
-  delete: async k => cacheStore.delete(k)
-};
-swSandbox.fetch = async req => ({ ok: false, status: 404, url: req.url });
-await assert.rejects(() => {
-  let p;
-  swSandbox.self.on_install({ waitUntil: pr => { p = pr; } });
-  return p;
+  URL, Request, Response, MessageChannel, setTimeout, clearTimeout,
+  caches: {
+    open: async name => {
+      if (!cacheStore.has(name)) cacheStore.set(name, new Map());
+      const entries = cacheStore.get(name);
+      return { put: async (key, value) => entries.set(key, value), match: async key => entries.get(key) };
+    },
+    keys: async () => [...cacheStore.keys()],
+    match: async (key, options) => cacheStore.get(options.cacheName)?.get(key),
+    delete: async key => cacheStore.delete(key),
+  },
+  fetch: async () => new Response('', { status: 404 }),
 });
-swSandbox.fetch = async req => ({ ok: true, status: 200, clone() { return this; }, url: req.url });
-{
-  let p;
-  swSandbox.self.on_install({ waitUntil: pr => { p = pr; } });
-  await p;
+vm.runInContext(fs.readFileSync('sw.js', 'utf8'), worker);
+function workerEvent(type, props = {}) {
+  let pending;
+  listeners.get(type)({ ...props, waitUntil: work => { pending = work; }, respondWith: work => { pending = work; } });
+  return pending;
 }
-{
-  let p;
-  swSandbox.self.on_activate({ waitUntil: pr => { p = pr; } });
-  await p;
-}
-assert.equal(cacheStore.has('apexlane-pwa-v0'), false, 'obsolete cache cleaned up');
-assert.equal(cacheStore.has('apexlane-pwa-v1'), true, 'current cache retained');
-assert.equal(cacheStore.has('unrelated-cache'), true, 'unrelated cache untouched');
-swSandbox.skipped = false;
-swSandbox.self.on_message({ data: { type: 'SKIP_WAITING' } });
-assert.equal(swSandbox.skipped, true);
+const sender = { url: scope + 'index.html' };
+const message = type => workerEvent('message', { source: sender, data: { type, revision: release.revision } });
 
-// 4. Offline multiplayer fallback & online recovery in game bundle
+await assert.rejects(() => workerEvent('install'));
+assert.equal(cacheStore.has(ownCache), false);
+assert.equal(cacheStore.get(oldCache), oldEntries, 'failed install retains the previous release');
+worker.fetch = async req => {
+  const url = new URL(req.url);
+  assert.equal(url.searchParams.get('rev'), release.revision);
+  const file = url.pathname.slice('/apexlane/'.length);
+  assert.equal(req.integrity, release.files[file]);
+  return new Response(fs.readFileSync(file));
+};
+await workerEvent('install');
+await workerEvent('activate');
+assert.equal(claimed, true);
+assert.equal(cacheStore.has(ownCache), true);
+assert.equal(cacheStore.has(oldCache), true, 'claim does not evict an in-use release');
+const nav = await workerEvent('fetch', { request: { method: 'GET', url: scope, mode: 'navigate' } });
+assert.deepEqual(Buffer.from(await nav.arrayBuffer()), fs.readFileSync('index.html'), 'root navigation serves its own shell');
+
+const raceTab = {
+  ...sender, id: 'racing-tab',
+  postMessage(data, ports) {
+    if (data.type === 'APEX_RELEASE_PROBE') ports[0].postMessage({ revision: '0'.repeat(32), safe: false });
+  },
+};
+clients = [raceTab];
+await message('APEX_APPLY_UPDATE');
+assert.equal(skipCount, 0, 'the waiting worker does not activate across a protected client');
+await message('APEX_RELEASE_READY');
+assert.equal(cacheStore.has(oldCache), true);
+clients = [];
+await Promise.all([message('APEX_APPLY_UPDATE'), message('APEX_APPLY_UPDATE')]);
+assert.equal(skipCount, 1, 'the same waiting update activates once after the client closes');
+await message('APEX_RELEASE_READY');
+assert.equal(cacheStore.has(oldCache), false, 'obsolete cache is cleaned once safe');
+assert.equal(cacheStore.has(ownCache), true);
+assert.equal(cacheStore.has(foreignCache), true, 'another app scope is untouched');
+assert.equal(cacheStore.has('unrelated-cache'), true, 'unrelated cache is untouched');
+
 const pwaCode = fs.readFileSync('src/game/systems/pwa.js', 'utf8');
 assert.ok(pwaCode.includes('isNetworkAvailable'));
 assert.ok(pwaCode.includes('applySafePwaUpdate'));
-
-// 5. Real Chromium Playwright test under /apexlane/ subdirectory & offline mode
-if (process.env.APEXLANE_PLAYWRIGHT) {
-  const { chromium } = await import(pathToFileURL(process.env.APEXLANE_PLAYWRIGHT).href);
-  const root = process.cwd();
-  const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
-  let swVersion = 'v1';
-  const server = http.createServer((req, res) => {
-    const urlPath = (req.url || '/').split('?')[0];
-    if (!urlPath.startsWith('/apexlane/')) { res.writeHead(404); res.end(); return; }
-    let rel = urlPath.slice('/apexlane/'.length);
-    if (!rel || rel === '/') rel = 'index.html';
-    if (rel === 'sw.js') {
-      const body = fs.readFileSync('sw.js', 'utf8').replace("var CACHE_VERSION = 'v1';", `var CACHE_VERSION = '${swVersion}';`);
-      res.writeHead(200, { 'Content-Type': 'text/javascript' });
-      res.end(body);
-      return;
-    }
-    const full = path.join(root, rel);
-    if (!fs.existsSync(full) || fs.statSync(full).isDirectory()) { res.writeHead(404); res.end(); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream' });
-    fs.createReadStream(full).pipe(res);
-  });
-  await new Promise(r => server.listen(0, '127.0.0.1', r));
-  const port = server.address().port;
-
-  const browser = await chromium.launch({ headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader'] });
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-  const page = await context.newPage();
-  await page.goto(`http://127.0.0.1:${port}/apexlane/index.html`, { waitUntil: 'networkidle' });
-  await page.evaluate(async () => {
-    const reg = await navigator.serviceWorker.ready;
-    return !!reg.active;
-  });
-
-  // Preserve saved data
-  await page.evaluate(() => { localStorage.setItem('apexlane.records.v1', JSON.stringify({ testRec: 12.3 })); });
-
-  // Go offline and reload from service worker cache
-  await context.setOffline(true);
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('#menu');
-  const recAfterOffline = await page.evaluate(() => localStorage.getItem('apexlane.records.v1'));
-  assert.ok(recAfterOffline.includes('12.3'), 'saved data preserved offline');
-
-  // Verify offline multiplayer state & offline mode launch
-  await page.click('[data-go="multi"]');
-  await page.waitForSelector('#btnOnline');
-  const offlineDisabled = await page.locator('#btnOnline').evaluate(el => el.classList.contains('offline-disabled'));
-  assert.equal(offlineDisabled, true, 'Play with Friends marked offline');
-  await page.screenshot({ path: 'C:\\Users\\gupta\\.gemini\\antigravity\\brain\\6f41b96e-96f0-43ca-bf5b-bebb5a1776c9\\scratch\\screenshots\\phase20-offline-multiplayer.png' });
-  await page.click('.cinema-back');
-  await page.click('[data-go="play"]');
-  await page.waitForSelector('#btnSingle');
-  await page.click('#btnSingle');
-  await page.waitForSelector('#introOverlay:not([hidden]), #countdown', { state: 'visible' });
-
-  // Restore online & test SW update detection
-  await context.setOffline(false);
-  swVersion = 'v2';
-  await page.evaluate(async () => {
-    const reg = await navigator.serviceWorker.getRegistration();
-    if (reg) await reg.update();
-  });
-  await page.waitForTimeout(400);
-
-  await browser.close();
-  server.close();
-  console.log('Chromium /apexlane/ subdirectory + offline PWA test: PASSED');
+const pageEvents = new Map();
+let reloads = 0;
+const oldController = { postMessage() {} }, newController = { postMessage() {} };
+const registration = { addEventListener() {}, active: oldController, waiting: null };
+const serviceWorker = {
+  controller: oldController,
+  register: async () => registration,
+  addEventListener: (event, handler) => pageEvents.set(event, handler),
+};
+const toast = { hidden: true }, multiplayerButton = {
+  classList: { toggle() {} }, setAttribute() {}, querySelector: () => null,
+};
+const client = vm.createContext({
+  window: { isSecureContext: true, addEventListener() {} }, navigator: { serviceWorker, onLine: true },
+  state: 'menu', finishCamT: 0, onlineRace: null, conn: null, peer: null, isHost: false, profileSaveIssue: '',
+  document: { querySelector: () => ({ content: release.revision }), addEventListener() {} },
+  location: { hostname: 'localhost', reload() { reloads++; } },
+  $: id => ({ updateToast: toast, btnOnline: multiplayerButton, finishSheet: { classList: { contains: () => true } } }[id]),
+  setTimeout, clearTimeout,
+});
+vm.runInContext(pwaCode, client);
+client.initPwa();
+await Promise.resolve();
+for (const state of ['intro', 'countdown', 'racing', 'paused']) {
+  client.state = state;
+  assert.equal(client.pwaRaceProtected(), true, state);
 }
+client.state = 'finished';
+client.finishCamT = 1;
+assert.equal(client.pwaRaceProtected(), true, 'finish presentation');
+client.finishCamT = 0;
+client.onlineRace = { id: 'active-room' };
+assert.equal(client.pwaRaceProtected(), true, 'online session');
+client.onlineRace = null;
+client.profileSaveIssue = 'pending write';
+assert.equal(client.pwaRaceProtected(), true, 'unsaved career');
+client.profileSaveIssue = '';
+client.state = 'paused';
+serviceWorker.controller = newController;
+pageEvents.get('controllerchange')();
+pageEvents.get('controllerchange')();
+assert.equal(reloads, 0, 'a late protection change has a local reload guard');
+client.state = 'menu';
+client.showUpdateBannerIfSafe();
+client.showUpdateBannerIfSafe();
+assert.equal(reloads, 1, 'reloads once at the next safe point');
 
+const runner = await browserRunner();
+if (runner) {
+  const engine = process.env.APEXLANE_ENGINE || 'chromium';
+  const legacyRef = engine === 'chromium' ? process.env.APEXLANE_LEGACY_REF : undefined;
+  const fixture = await releaseFixture(legacyRef);
+  let browser;
+  try {
+    assert.notEqual(fixture.revisions.a, fixture.revisions.b, 'real asset changes produce a new revision');
+    browser = await runner[engine].launch(engine === 'chromium' ? chromiumOptions(process.env.APEXLANE_CHROME) : { headless: true });
+    const context = await browser.newContext({ viewport: { width: 844, height: 470 }, reducedMotion: 'reduce' });
+    const menu = await installedPage(context, fixture);
+    await assertCurrentRelease(menu, 'a', fixture.revisions.a);
+    await menu.evaluate(() => {
+      localStorage.setItem('apexlane.records.v1', JSON.stringify({ testRec: 12.3 }));
+      return caches.open('unrelated-test-cache');
+    });
+
+    fixture.setOffline(true);
+    await context.setOffline(true);
+    await menu.reload({ waitUntil: 'load' });
+    await assertCurrentRelease(menu, 'a', fixture.revisions.a);
+    assert.match(await menu.evaluate(() => localStorage.getItem('apexlane.records.v1')), /12\.3/);
+    await menu.click('.cinema-nav [data-go="multi"]');
+    assert.equal(await menu.locator('#btnOnline').getAttribute('aria-disabled'), 'true');
+    await menu.screenshot();
+    await menu.click('.cinema-back');
+    fixture.setOffline(false);
+    await context.setOffline(false);
+
+    for (const failure of ['missing', 'skew', 'interrupted']) {
+      fixture.publish('b', failure);
+      assert.equal(await watchInstall(menu), 'redundant', failure);
+      assert.equal(await menu.evaluate(async () => !!(await navigator.serviceWorker.getRegistration()).waiting), false);
+      await assertCurrentRelease(menu, 'a', fixture.revisions.a);
+    }
+
+    fixture.publish('a');
+    const race = await installedPage(context, fixture);
+    await race.bringToFront();
+    await race.click('.cinema-nav [data-go="play"]');
+    await race.click('#btnSingle');
+    await race.locator('#countdown').waitFor({ state: 'visible' });
+    await race.evaluate(() => window.releaseFixture.fastCountdown());
+    await race.waitForFunction(() => window.releaseFixture.status().state === 'racing');
+    await race.click('#btnPause');
+    await race.waitForFunction(() => window.releaseFixture.status().state === 'paused');
+    const before = await observedRelease(race);
+
+    fixture.publish('b');
+    assert.equal(await watchInstall(menu), 'installed');
+    const reopened = await installedPage(context, fixture);
+    await assertCurrentRelease(reopened, 'a', fixture.revisions.a);
+    await menu.locator('#updateToast').waitFor({state:'visible'});
+    await reopened.locator('#updateToast').waitFor({state:'visible'});
+    // Two independent menu tabs request the same update, then the first closes.
+    await Promise.all([menu, reopened].map(page => page.evaluate(() => document.querySelector('#btnApplyUpdate').click())));
+    await reopened.waitForFunction(() => document.querySelector('#pwaUpdateStatus').textContent.includes('queued'));
+    await menu.close();
+    assert.equal((await observedRelease(race)).started, before.started);
+    assert.equal(await race.evaluate(() => window.releaseFixture.status().state), 'paused');
+    assert.equal(await race.evaluate(async () => (await navigator.serviceWorker.getRegistration()).waiting.state), 'installed');
+
+    await race.bringToFront();
+    await race.click('#btnResume');
+    await race.waitForFunction(() => window.releaseFixture.status().state === 'racing');
+    assert.equal(await race.locator('#updateToast').isVisible(), false);
+    assert.equal((await observedRelease(race)).started, before.started);
+    await race.click('#btnPause');
+    await race.click('#btnQuit');
+    await assertCurrentRelease(reopened, 'b', fixture.revisions.b);
+    await assertCurrentRelease(race, 'b', fixture.revisions.b);
+    assert.notEqual((await observedRelease(race)).started, before.started);
+    await reopened.waitForFunction(async old => !(await caches.keys()).some(key => key.endsWith(old)), fixture.revisions.a);
+    assert.ok(await reopened.evaluate(async () => (await caches.keys()).includes('unrelated-test-cache')));
+
+    fixture.setOffline(true);
+    await context.setOffline(true);
+    await reopened.reload({ waitUntil: 'load' });
+    await assertCurrentRelease(reopened, 'b', fixture.revisions.b);
+    assert.match(await reopened.evaluate(() => localStorage.getItem('apexlane.records.v1')), /12\.3/);
+    if (engine === 'chromium') {
+      fixture.setOffline(false);
+      await context.setOffline(false);
+      await reopened.click('.cinema-nav [data-go="profile"]');
+      const beforeSave = await reopened.evaluate(() => localStorage.getItem('apexlane.profile.v1'));
+      await reopened.evaluate(() => {
+        const setItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (key === 'apexlane.profile.v1' || key === 'apexlane.records.v1') {
+            throw new DOMException('Fixture storage quota', 'QuotaExceededError');
+          }
+          return setItem.call(this, key, value);
+        };
+        window.restoreCareerWrites = () => { Storage.prototype.setItem = setItem; };
+      });
+      await reopened.locator('#profileImportFile').setInputFiles({
+        name: 'nine-races.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({ version: 1, stats: { racesStarted: 9 } })),
+      });
+      await reopened.waitForFunction(() => document.querySelector('#profileIOStatus').textContent === 'Profile imported for this session.');
+      assert.equal(await reopened.evaluate(() => localStorage.getItem('apexlane.profile.v1')), beforeSave);
+      await reopened.locator('#profileSaveStatus').waitFor();
+      const exportEvent = reopened.waitForEvent('download');
+      await reopened.click('#btnProfileExport');
+      const exported = await exportEvent;
+      const backup = JSON.parse(fs.readFileSync(await exported.path(), 'utf8'));
+      assert.equal(backup.stats.racesStarted, 9);
+      await exported.delete();
+      await reopened.evaluate(() => window.restoreCareerWrites());
+      await reopened.click('#btnProfileRetry');
+      assert.equal(await reopened.locator('#profileIOStatus').textContent(), 'Career progress saved.');
+      await reopened.reload({waitUntil:'load'});
+      await assertCurrentRelease(reopened, 'b', fixture.revisions.b);
+      assert.equal(await reopened.evaluate(() => JSON.parse(localStorage.getItem('apexlane.profile.v1')).stats.racesStarted), 9);
+      console.log('Chromium quota reproduction: session-only import, export of nine starts, retry, and durable reload PASSED');
+    }
+    if (legacyRef) {
+      fixture.publish('legacy');
+      const legacy = await browser.newContext({ viewport: { width: 844, height: 470 } });
+      const original = await legacy.newPage();
+      await original.goto(fixture.url + 'index.html');
+      await original.waitForFunction(() => !!navigator.serviceWorker.controller && !!document.querySelector('#game canvas'));
+      fixture.publish('b', 'missing');
+      assert.equal(await watchInstall(original), 'redundant');
+      const reopenedLegacy = await legacy.newPage();
+      await reopenedLegacy.goto(fixture.url + 'index.html');
+      await reopenedLegacy.waitForFunction(() => !document.querySelector('meta[name="apexlane-release"]') &&
+        !!document.querySelector('#game canvas'), null, { timeout: 40000 });
+      assert.equal(await reopenedLegacy.locator('#errbox').isVisible(), false);
+      fixture.publish('b');
+      assert.equal(await watchInstall(original), 'installed');
+      await Promise.all([reopenedLegacy.close(), original.close()]);
+      const migrated = await legacy.newPage();
+      await migrated.goto(fixture.url + 'index.html');
+      await assertCurrentRelease(migrated, 'b', fixture.revisions.b);
+      await migrated.waitForFunction(() => !!navigator.serviceWorker.controller);
+      await legacy.close();
+      console.log('Chromium legacy worker: failed update retained the original shell, then native activation upgraded after tabs closed');
+    }
+    console.log(engine + ' /apexlane/ A → B, missing/skew/interrupted installs, multi-tab pause/resume, and offline reload: PASSED');
+  } finally {
+    await browser?.close();
+    await fixture.close();
+  }
+}
 console.log('pwa-regression.mjs: ALL PASSED');

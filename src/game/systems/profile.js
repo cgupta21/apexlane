@@ -2,6 +2,7 @@
 var PROFILE_STORAGE_KEY='apexlane.profile.v1';
 var PROFILE_MAX_HISTORY=100;
 var PROFILE_MAX_RUN_IDS=120;
+var profileDisk, profileSaveIssue='';
 
 var ACHIEVEMENTS=[
   {id:'first_finish',title:'First Finish',desc:'Complete a competitive race.',target:1},
@@ -29,6 +30,7 @@ var ACHIEVEMENTS=[
 function defaultProfile(){
   return {
     version:1,
+    recordsMigrated:false,
     stats:{
       racesStarted:0,racesCompleted:0,wins:0,losses:0,
       totalDistM:0,drivingTimeS:0,topSpeedKmh:0,
@@ -54,6 +56,7 @@ function finiteNum(v,fallback,min){
 function sanitizeProfile(raw){
   var p=defaultProfile();
   if(!raw||typeof raw!=='object'||Array.isArray(raw)) return p;
+  p.recordsMigrated=raw.recordsMigrated===true;
   var s=raw.stats&&typeof raw.stats==='object'?raw.stats:{};
   var ps=p.stats;
   ps.racesStarted=Math.round(finiteNum(s.racesStarted,0,0));
@@ -109,7 +112,8 @@ function sanitizeProfile(raw){
         track:String(h.track||'horizon'),road:String(h.road||'straight'),car:String(h.car||'apex'),
         dist:finiteNum(h.dist,0,0),nitro:String(h.nitro||'pro'),difficulty:String(h.difficulty||'pro'),
         pos:Math.round(finiteNum(h.pos,1,1)),total:Math.round(finiteNum(h.total,1,1)),
-        time:finiteNum(h.time,0,0),score:Math.round(finiteNum(h.score,0,0)),
+        status:h.status==='dnf'?'dnf':'finished',
+        time:h.status==='dnf'?null:finiteNum(h.time,0,0),score:Math.round(finiteNum(h.score,0,0)),
         speedMax:Math.round(finiteNum(h.speedMax,0,0)),clean:!!h.clean,newRecord:!!h.newRecord
       };
     });
@@ -129,24 +133,25 @@ function sanitizeProfile(raw){
 function loadProfile(){
   var p=defaultProfile();
   try{
-    var raw=localStorage.getItem(PROFILE_STORAGE_KEY);
+    var raw=profileDisk=localStorage.getItem(PROFILE_STORAGE_KEY);
     if(raw){
       p=sanitizeProfile(JSON.parse(raw));
     }
   }catch(e){ p=defaultProfile(); }
   /* Migrate existing Time Trial & Drift Challenge records */
+  if(p.recordsMigrated) return p;
   try{
     var legacyRaw=localStorage.getItem(typeof RECORDS_STORAGE_KEY!=='undefined'?RECORDS_STORAGE_KEY:'apexlane.records.v1');
+    p.recordsMigrated=true;
     if(legacyRaw){
       var leg=JSON.parse(legacyRaw);
       if(leg&&typeof leg==='object'&&!Array.isArray(leg)){
-        var changed=false;
         Object.keys(leg).forEach(function(k){
           var val=Number(leg[k]);
           if(!Number.isFinite(val)||val<0) return;
-          if(p.records[k]===undefined){ p.records[k]=val; changed=true; }
+          if(!Object.hasOwn(p.records,k)&&k!=='__proto__') p.records[k]=val;
         });
-        if(changed) saveProfileNow(p);
+        saveProfileNow(p);
       }
     }
   }catch(e){}
@@ -154,7 +159,23 @@ function loadProfile(){
 }
 
 function saveProfileNow(p){
-  try{ localStorage.setItem(PROFILE_STORAGE_KEY,JSON.stringify(p||profile)); }catch(e){}
+  var previousIssue=profileSaveIssue;
+  try{
+    var next=JSON.stringify(p||profile), stored=localStorage.getItem(PROFILE_STORAGE_KEY);
+    if(stored!==profileDisk&&stored!==next&&!(profileDisk===undefined&&stored===null)){
+      profileSaveIssue='Career storage changed in another tab or was unavailable when this session opened. Export JSON to keep this session’s progress.';
+    }else{
+      if(stored!==next) localStorage.setItem(PROFILE_STORAGE_KEY,next);
+      profileDisk=next;
+      profileSaveIssue='';
+    }
+  }catch(e){
+    profileSaveIssue='Career progress is available in this session only. Retry the save or export JSON.';
+  }
+  if(typeof refreshProfileSaveUI==='function') refreshProfileSaveUI();
+  if(profileSaveIssue&&!previousIssue&&typeof state==='string'&&typeof toast==='function') toast('Career save failed · Retry or export in Driver Profile',4);
+  if(profileSaveIssue!==previousIssue&&typeof pwaState!=='undefined'&&pwaState.registration) showUpdateBannerIfSafe();
+  return !profileSaveIssue;
 }
 
 var profile=loadProfile();
@@ -164,7 +185,8 @@ var _achQueue=[], _achTimer=0;
 
 function beginProfileRun(m,shared){
   _runSeq++;
-  var rid=(shared&&shared.offer&&shared.offer.raceId)?('online:'+shared.offer.raceId):('local:'+_runSeq+':'+Date.now());
+  var raceId=shared&&(shared.id||shared.offer&&shared.offer.raceId);
+  var rid=raceId?('online:'+raceId):('local:'+_runSeq+':'+Date.now());
   runSession={id:rid,active:true,distStart:0,topSpeedKmh:0,collisions:0,recorded:false};
   profile.stats.racesStarted++;
   saveProfileNow();
@@ -273,6 +295,7 @@ function stepAchievementBanner(dt){
 
 function recordRaceFinish(info){
   if(!runSession.id||runSession.recorded||profile.recordedRunIds.indexOf(runSession.id)>=0) return false;
+  if(info.mode==='online'&&runSession.id!=='online:'+info.raceId) return false;
   runSession.recorded=true;
   profile.recordedRunIds.push(runSession.id);
   if(profile.recordedRunIds.length>PROFILE_MAX_RUN_IDS) profile.recordedRunIds.shift();
@@ -283,16 +306,17 @@ function recordRaceFinish(info){
   var tId=typeof trackId!=='undefined'?trackId:'horizon';
   var distM=Math.max(0,info.distM||P.dist||0);
   var competitive=(m==='bots'||m==='elimination'||m==='online');
-  var won=competitive&&(info.pos===1)&&!info.eliminated;
+  var dnf=info.status==='dnf';
+  var won=competitive&&!dnf&&(info.pos===1)&&!info.eliminated;
   var clean=(runSession.collisions===0)&&(!P.dmg||P.dmg.total===0);
 
-  s.racesCompleted++;
+  if(!dnf) s.racesCompleted++;
   s.totalDistM+=distM;
   if(competitive){
     if(won) s.wins++; else s.losses++;
   }
-  if(m==='online') s.onlineCompleted++;
-  if(clean&&(competitive||m==='timetrial'||m==='drift')) s.cleanRaces++;
+  if(m==='online'&&!dnf) s.onlineCompleted++;
+  if(!dnf&&clean&&(competitive||m==='timetrial'||m==='drift')) s.cleanRaces++;
   if(won&&tId==='alpine') s.alpineWins++;
   if(won&&(m==='bots'||m==='elimination')&&difficulty==='legend') s.legendWin=true;
   if(won&&nitroMode==='overdrive') s.overdriveWin=true;
@@ -305,9 +329,11 @@ function recordRaceFinish(info){
     if((P.driftCombo||1)>s.bestDriftCombo) s.bestDriftCombo=P.driftCombo||1;
   }
 
-  s.tracksCompleted[tId]=true;
-  s.vehiclesCompleted[carId]=true;
-  if(m!=='single'||distM>=500||raceTime>=15) s.modesQualified[m]=true;
+  if(!dnf){
+    s.tracksCompleted[tId]=true;
+    s.vehiclesCompleted[carId]=true;
+    if(m!=='single'||distM>=500||raceTime>=15) s.modesQualified[m]=true;
+  }
 
   function bumpMap(map,key){
     if(!map[key]) map[key]={races:0,wins:0,distM:0,topSpeedKmh:0};
@@ -316,20 +342,16 @@ function recordRaceFinish(info){
     map[key].distM+=distM;
     if(runSession.topSpeedKmh>map[key].topSpeedKmh) map[key].topSpeedKmh=runSession.topSpeedKmh;
   }
-  bumpMap(s.perVehicle,carId);
-  bumpMap(s.perTrack,tId);
-  bumpMap(s.perMode,m);
-
-  /* Sync records mirror */
-  try{
-    var r=typeof loadRecords==='function'?loadRecords():{};
-    Object.keys(r).forEach(function(k){ profile.records[k]=r[k]; });
-  }catch(e){}
+  if(!dnf){
+    bumpMap(s.perVehicle,carId);
+    bumpMap(s.perTrack,tId);
+    bumpMap(s.perMode,m);
+  }
 
   profile.history.unshift({
     id:runSession.id,ts:Date.now(),mode:m,track:tId,road:roadType,car:carId,
     dist:Math.round(distM),nitro:nitroMode,difficulty:difficulty,
-    pos:info.pos||1,total:info.total||1,time:+(info.time||raceTime||0).toFixed(2),
+    pos:info.pos||1,total:info.total||1,status:dnf?'dnf':'finished',time:dnf?null:+(info.time||raceTime||0).toFixed(2),
     score:Math.round(info.score||P.score||0),speedMax:Math.round(runSession.topSpeedKmh),
     clean:clean,newRecord:!!info.newRecord
   });
@@ -357,25 +379,28 @@ function exportProfileJSON(){
 }
 
 function importProfileJSON(text){
+  var next;
   try{
     var parsed=JSON.parse(text);
     if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||parsed.version!==1||!parsed.stats){
       return {ok:false,error:'Invalid APEXLANE profile JSON.'};
     }
-    profile=sanitizeProfile(parsed);
-    checkAchievements(false);
-    saveProfileNow();
-    try{ localStorage.setItem(typeof RECORDS_STORAGE_KEY!=='undefined'?RECORDS_STORAGE_KEY:'apexlane.records.v1',JSON.stringify(profile.records)); }catch(e){}
-    if(typeof window!=='undefined'&&typeof window.refreshProfileUI==='function') window.refreshProfileUI();
-    return {ok:true};
+    next=sanitizeProfile(parsed);
   }catch(e){
     return {ok:false,error:'Could not parse profile JSON.'};
   }
+  next.recordsMigrated=true;
+  profile=next;
+  checkAchievements(false);
+  var persisted=saveProfileNow();
+  if(typeof window!=='undefined'&&typeof window.refreshProfileUI==='function') window.refreshProfileUI();
+  return {ok:true,persisted:persisted};
 }
 
 function resetProfileCareer(){
   profile=defaultProfile();
-  saveProfileNow();
-  try{ localStorage.removeItem(typeof RECORDS_STORAGE_KEY!=='undefined'?RECORDS_STORAGE_KEY:'apexlane.records.v1'); }catch(e){}
+  profile.recordsMigrated=true;
+  var persisted=saveProfileNow();
   if(typeof window!=='undefined'&&typeof window.refreshProfileUI==='function') window.refreshProfileUI();
+  return persisted;
 }

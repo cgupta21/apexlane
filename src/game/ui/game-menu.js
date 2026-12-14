@@ -304,7 +304,7 @@ window.refreshProfileUI=function(){
       var hRows=profile.history.map(function(h){
         var trk=(TRACKS[h.track]&&TRACKS[h.track].name)||h.track;
         var carObj=CARS.find(function(c){return c.id===h.car;});
-        var res=(h.mode==='bots'||h.mode==='elimination'||h.mode==='online')?(ordinal(h.pos)+'/'+h.total+' · '+fmtTime(h.time)):(h.mode==='drift'?h.score.toLocaleString()+' pts':fmtTime(h.time));
+        var res=(h.mode==='bots'||h.mode==='elimination'||h.mode==='online')?(ordinal(h.pos)+'/'+h.total+' · '+(h.status==='dnf'?'DNF':fmtTime(h.time))):(h.mode==='drift'?h.score.toLocaleString()+' pts':fmtTime(h.time));
         return '<tr><td>'+escapeHtml(trk)+'</td><td>'+escapeHtml(h.mode)+'</td><td>'+escapeHtml(carObj?carObj.name:h.car)+'</td><td>'+res+(h.clean?' · Clean':'')+'</td></tr>';
       }).join('');
       histEl.innerHTML='<table class="profile-table"><thead><tr><th>Track</th><th>Mode</th><th>Vehicle</th><th>Result</th></tr></thead><tbody>'+hRows+'</tbody></table>';
@@ -321,6 +321,17 @@ window.refreshProfileUI=function(){
     achEl.innerHTML='<div class="ach-summary">Unlocked '+unlockedCount+' / '+ACHIEVEMENTS.length+'</div><div class="ach-list">'+aHtml+'</div>';
   }
 };
+function refreshProfileSaveUI(){
+  var status=$('profileSaveStatus'), retry=$('btnProfileRetry');
+  if(status){ status.textContent=profileSaveIssue; status.hidden=!profileSaveIssue; }
+  if(retry) retry.hidden=!profileSaveIssue;
+}
+if($('btnProfileRetry')) $('btnProfileRetry').addEventListener('click',function(){
+  if(saveProfileNow()){
+    $('profileIOStatus').textContent='Career progress saved.';
+    if(typeof showUpdateBannerIfSafe==='function') showUpdateBannerIfSafe();
+  }
+});
 if($('btnProfileExport')) $('btnProfileExport').addEventListener('click',function(){
   if(typeof exportProfileJSON!=='function') return;
   var json=exportProfileJSON(), st=$('profileIOStatus');
@@ -329,7 +340,7 @@ if($('btnProfileExport')) $('btnProfileExport').addEventListener('click',functio
     var a=document.createElement('a'); a.href=url; a.download='apexlane-profile.json'; a.click();
     setTimeout(function(){ URL.revokeObjectURL(url); },1000);
     if(st) st.textContent='Profile exported to apexlane-profile.json.';
-  }catch(e){ if(st) st.textContent='Export ready.'; }
+  }catch(e){ if(st) st.textContent='Could not export the profile. Try again.'; }
   blip(700,0.07);
 });
 if($('btnProfileImport')&&$('profileImportFile')){
@@ -340,8 +351,8 @@ if($('btnProfileImport')&&$('profileImportFile')){
     var r=new FileReader();
     r.onload=function(){
       var res=importProfileJSON(String(r.result||''));
-      if($('profileIOStatus')) $('profileIOStatus').textContent=res.ok?'Profile imported successfully.':res.error;
-      blip(res.ok?760:220,0.09);
+      if($('profileIOStatus')) $('profileIOStatus').textContent=res.ok?(res.persisted?'Profile imported and saved.':'Profile imported for this session.'):res.error;
+      blip(res.persisted?760:220,0.09);
     };
     r.readAsText(file);
   });
@@ -354,12 +365,13 @@ if($('btnProfileResetNo')) $('btnProfileResetNo').addEventListener('click',funct
   if($('profileResetConfirm')) $('profileResetConfirm').hidden=true;
 });
 if($('btnProfileResetYes')) $('btnProfileResetYes').addEventListener('click',function(){
-  if(typeof resetProfileCareer==='function') resetProfileCareer();
+  var saved=typeof resetProfileCareer==='function'&&resetProfileCareer();
   if($('profileResetConfirm')) $('profileResetConfirm').hidden=true;
-  if($('profileIOStatus')) $('profileIOStatus').textContent='Career statistics and achievements reset.';
+  if($('profileIOStatus')) $('profileIOStatus').textContent=saved?'Career statistics and achievements reset.':'Career reset for this session.';
   blip(420,0.1);
 });
 window.refreshProfileUI();
+if(typeof profileSaveIssue!=='undefined') refreshProfileSaveUI();
 window.refreshGamepadUI=function(){
   if(typeof gamepadSettings==='undefined') return;
   if(typeof refreshGamepadStatusUI==='function') refreshGamepadStatusUI();
